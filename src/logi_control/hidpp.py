@@ -89,8 +89,9 @@ class Device:
         self.name = name[:n].decode(errors="replace")
 
 
-def open_devices():
+def open_devices(progress=None):
     """Open every Logitech receiver and return (devices, channels). Close channels when done."""
+    say = progress or (lambda m: None)
     seen = {}
     for d in hid.enumerate(LOGITECH, 0):
         if d["product_id"] in RECEIVER_PIDS and d.get("usage_page") == 0xFF00 and d.get("usage") == 2:
@@ -103,7 +104,9 @@ def open_devices():
             continue
         channels.append(ch)
         ch.drain()
+        say(f"Scanning receiver {pid:04x}...")
         for idx in range(1, 7):
+            say(f"  slot {idx}/6")
             for _ in range(2):
                 ping = ch.request(idx, 0x00, 1, timeout_ms=800)
                 if ping is not None:
@@ -112,5 +115,6 @@ def open_devices():
             if ping is not None:
                 dev = Device(ch, idx)
                 dev.read_name()
+                say(f"    found: {dev.name}")
                 devices.append(dev)
     return devices, channels

@@ -36,7 +36,11 @@ def main(argv=None):
     p.add_argument("--device", default="mouse"); p.add_argument("--set", type=int)
     args = ap.parse_args(argv)
 
-    devices, channels = open_devices()
+    def say(m):
+        print(m, file=sys.stderr, flush=True)
+    say("Looking for devices (usually 10-30 seconds; sleeping devices take longer)...")
+    devices, channels = open_devices(say)
+    say(f"Done scanning: {len(devices)} device(s). Reading values...")
     try:
         if args.cmd == "status":
             print(json.dumps(status(devices), indent=2))
