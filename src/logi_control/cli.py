@@ -1,6 +1,6 @@
 """Command line: python -m logi_control <status|dpi|rate> ..."""
 import argparse, json, sys
-from . import features as fx
+from . import features as fx, lighting as lt
 from .hidpp import open_devices, HidppError, F_BATTERY_VOLTAGE, F_DPI, F_REPORT_RATE
 
 
@@ -34,6 +34,8 @@ def main(argv=None):
     p.add_argument("--device", default="mouse"); p.add_argument("--set", type=int)
     p = sub.add_parser("rate", help="show or set polling interval (ms)")
     p.add_argument("--device", default="mouse"); p.add_argument("--set", type=int)
+    p = sub.add_parser("light", help="G915 lighting: solid R G B | off | cycle [speed_ms] | key KEY R G B")
+    p.add_argument("mode"); p.add_argument("values", nargs="*"); p.add_argument("--device", default="g915")
     args = ap.parse_args(argv)
 
     def say(m):
@@ -52,6 +54,16 @@ def main(argv=None):
                 print(f"after:  {fx.set_dpi(d, args.set)} DPI")
             else:
                 print(json.dumps(before, indent=2))
+        elif args.cmd == "light":
+            d = pick(devices, args.device)[0]
+            v = args.values
+            say(f"Sending lighting command to {d.name}...")
+            if args.mode == "solid": lt.solid(d, *map(int, v[:3]))
+            elif args.mode == "off": lt.off(d)
+            elif args.mode == "cycle": lt.cycle(d, int(v[0]) if v else 5000)
+            elif args.mode == "key": lt.set_keys(d, {lt.key_id(v[0]): tuple(map(int, v[1:4]))})
+            else: sys.exit("modes: solid R G B | off | cycle [speed_ms] | key KEY R G B")
+            say("Done. (If nothing changed, close G HUB and try again.)")
         elif args.cmd == "rate":
             d = pick(devices, args.device)[0]
             before = fx.report_rates(d)
