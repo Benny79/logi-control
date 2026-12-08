@@ -46,7 +46,8 @@ function Run-Tool($t, $extra) {
 $builtin = @(
   @{ Key='status'; Desc='Battery, DPI, polling rate of all devices'; Args=@('status') },
   @{ Key='dpi';    Desc='Show / set mouse DPI';                      Args=@('dpi') },
-  @{ Key='rate';   Desc='Show / set mouse polling interval';         Args=@('rate') }
+  @{ Key='rate';   Desc='Show / set mouse polling interval';         Args=@('rate') },
+  @{ Key='light';  Desc='G915 lighting: solid / off / cycle / key';   Args=@('light') }
 )
 
 $logDir = Join-Path $PSScriptRoot 'logs'
@@ -82,6 +83,11 @@ while ($true) {
   if ($sel.kind -eq 'b' -and $sel.v.Key -in 'dpi','rate') {
     $val = Read-Host 'Value to set (blank = just show)'
     if ($val) { $extra = @('--set', $val) }
+  }
+  if ($sel.kind -eq 'b' -and $sel.v.Key -eq 'light') {
+    Write-Host '  examples:  solid 255 0 0   |   off   |   cycle 5000   |   key A 255 255 255'
+    $line = Read-Host 'Lighting command'
+    $extra = @($line -split '\s+' | Where-Object { $_ })
   }
   try {
     if ($sel.kind -eq 'b') { & $py -m logi_control @($sel.v.Args) @extra } else { Run-Tool $sel.v $extra }
