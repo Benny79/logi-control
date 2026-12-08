@@ -85,7 +85,7 @@ while ($true) {
     if ($val) { $extra = @('--set', $val) }
   }
   if ($sel.kind -eq 'b' -and $sel.v.Key -eq 'light') {
-    Write-Host '  examples:  demo   |   solid 255 0 0   |   off   |   cycle 5000   |   key A 255 255 255'
+    Write-Host '  examples:  demo   |   release   |   solid 255 0 0   |   off   |   cycle 5000   |   key A 255 255 255'
     $line = Read-Host 'Lighting command'
     $extra = @($line -split '\s+' | Where-Object { $_ })
   }

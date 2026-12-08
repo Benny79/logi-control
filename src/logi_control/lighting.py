@@ -51,3 +51,21 @@ def set_keys(dev, colors):
     for i in range(0, len(entries), 3):
         dev.call(F_PER_KEY, 5, b"".join(entries[i:i + 3]))
     dev.call(F_PER_KEY, 7, b"")
+
+
+F_ONBOARD = 0x8100   # OnboardProfiles: fn1 setOnboardMode(1=onboard memory, 2=host/software), fn2 getOnboardMode
+
+def get_mode(dev):
+    return dev.call(F_ONBOARD, 2)[0]
+
+def host_mode(dev):
+    """Switch to host (software) control, as G HUB does. Returns (previous, current)."""
+    prev = get_mode(dev)
+    if prev != 2:
+        dev.call(F_ONBOARD, 1, bytes([2]))
+    return prev, get_mode(dev)
+
+def release(dev):
+    """Hand control back to the keyboard's built-in memory."""
+    dev.call(F_ONBOARD, 1, bytes([1]))
+    return get_mode(dev)

@@ -58,6 +58,15 @@ def main(argv=None):
             d = pick(devices, args.device)[0]
             v = args.values
             say(f"Sending: light {args.mode} {' '.join(v)}  ->  {d.name}")
+            if args.mode == "release":
+                say(f"Control handed back to keyboard memory (mode now {lt.release(d)}).")
+                return
+            if args.mode != "release":
+                try:
+                    prev, cur = lt.host_mode(d)
+                    say(f"Keyboard mode: was {prev} (1=built-in, 2=software), now {cur}")
+                except HidppError as e:
+                    say(f"Could not switch to software mode: {e}")
             if args.mode == "demo":
                 import time
                 steps = [("red", lambda: lt.solid(d, 255, 0, 0)), ("green", lambda: lt.solid(d, 0, 255, 0)),
@@ -77,7 +86,7 @@ def main(argv=None):
             elif args.mode == "off": lt.off(d)
             elif args.mode == "cycle": lt.cycle(d, int(v[0]) if v else 5000)
             elif args.mode == "key": lt.set_keys(d, {lt.key_id(v[0]): tuple(map(int, v[1:4]))})
-            else: sys.exit("modes: demo | solid R G B | off | cycle [speed_ms] | key KEY R G B")
+            else: sys.exit("modes: demo | release | solid R G B | off | cycle [speed_ms] | key KEY R G B")
             say("Done. (If nothing changed, close G HUB and try again.)")
         elif args.cmd == "rate":
             d = pick(devices, args.device)[0]
