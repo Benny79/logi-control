@@ -1,0 +1,67 @@
+"""Command line: python -m logi_control <status|dpi|rate> ..."""
+import argparse, json, sys
+from . import features as fx
+from .hidpp import open_devices, HidppError, F_BATTERY_VOLTAGE, F_DPI, F_REPORT_RATE
+
+
+def pick(devices, needle):
+    hits = [d for d in devices if needle.lower() in d.name.lower()] if needle else devices
+    if not hits:
+        sys.exit(f"No device matching {needle!r}. Found: {[d.name for d in devices]}")
+    return hits
+
+
+def status(devices):
+    out = []
+    for d in devices:
+        item = {"name": d.name, "slot": d.index}
+        for key, feat, fn in (("battery", F_BATTERY_VOLTAGE, fx.battery), ("dpi", F_DPI, fx.dpi_info),
+                              ("report_rate", F_REPORT_RATE, fx.report_rates)):
+            if d.supports(feat):
+                try:
+                    item[key] = fn(d)
+                except HidppError as e:
+                    item[key] = {"error": str(e)}
+        out.append(item)
+    return out
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="logi_control")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("status", help="battery, DPI and report rate of every device")
+    p = sub.add_parser("dpi", help="show or set mouse DPI")
+    p.add_argument("--device", default="mouse"); p.add_argument("--set", type=int)
+    p = sub.add_parser("rate", help="show or set polling interval (ms)")
+    p.add_argument("--device", default="mouse"); p.add_argument("--set", type=int)
+    args = ap.parse_args(argv)
+
+    devices, channels = open_devices()
+    try:
+        if args.cmd == "status":
+            print(json.dumps(status(devices), indent=2))
+        elif args.cmd == "dpi":
+            d = pick(devices, args.device)[0]
+            before = fx.dpi_info(d)
+            if args.set:
+                print(f"before: {before['current']} DPI")
+                print(f"after:  {fx.set_dpi(d, args.set)} DPI")
+            else:
+                print(json.dumps(before, indent=2))
+        elif args.cmd == "rate":
+            d = pick(devices, args.device)[0]
+            before = fx.report_rates(d)
+            if args.set:
+                print(f"before: {before['current_ms']} ms")
+                print(f"after:  {fx.set_report_rate(d, args.set)} ms")
+            else:
+                print(json.dumps(before, indent=2))
+    except (HidppError, ValueError) as e:
+        sys.exit(f"error: {e}")
+    finally:
+        for c in channels:
+            c.close()
+
+
+if __name__ == "__main__":
+    main()
