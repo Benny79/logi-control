@@ -108,10 +108,10 @@ class Hidpp:
         return r[0] if r and r[0] else None
 
 
-def probe_device(h, index):
+def probe_device(h, index, budget_end=None):
     info = {"slot": index}
     ping = None
-    for _ in range(4):                       # a sleeping wireless device may drop the first ping
+    for _ in range(2):                       # a sleeping wireless device may drop the first ping
         ping = h.request(index, 0x00, 1, timeout_ms=800)
         if ping is not None:
             break
@@ -124,7 +124,9 @@ def probe_device(h, index):
     if fs:
         cnt = h.request(index, fs, 0)
         count = cnt[0] if cnt else 0
-        for i in range(1, count + 1):
+        for i in range(1, min(count, 80) + 1):
+            if budget_end and time.time() > budget_end + 30:
+                break
             r = h.request(index, fs, 1, bytes([i]))
             if r:
                 fid = int.from_bytes(r[0:2], "big")
@@ -155,9 +157,15 @@ def probe_receiver(entry):
         h.drain()
         print("    (move or click the mouse / press a key now to wake wireless devices)")
         found = []
+        budget_end = time.time() + 45          # hard stop per receiver
         for idx in list(range(1, 7)) + [0xFF]:
-            d = probe_device(h, idx)
+            if time.time() > budget_end:
+                print("    time budget reached, stopping this receiver")
+                break
+            print(f"    slot {idx}...", flush=True)
+            d = probe_device(h, idx, budget_end)
             if d:
+                print(f"      answered: {d.get('name', '?')}", flush=True)
                 found.append(d)
         return found, h.raw_seen
     finally:
@@ -175,8 +183,9 @@ def main():
     os.makedirs(out, exist_ok=True)
 
     interfaces = enumerate_logitech()
-    print(f"Found {len(interfaces)} Logitech HID interfaces")
-    for e in interfaces:
+    print(f"Found {len(interfaces)} Logitech HID interfaces", flush=True)
+    for n, e in enumerate(interfaces, 1):
+        print(f"  reading descriptor {n}/{len(interfaces)}", flush=True)
         e["report_descriptor_hex"] = report_descriptor(e["path"])
     result = {"host": platform.node(), "os": platform.platform(), "interfaces": interfaces, "receivers": []}
 
