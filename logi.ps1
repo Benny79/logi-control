@@ -30,7 +30,10 @@ function Update-All {
 function Get-Tools {
   Get-ChildItem tools -Filter *.py -ErrorAction SilentlyContinue | ForEach-Object {
     $first = (Get-Content $_.FullName -TotalCount 1) -replace '^\s*(r?"""|#)\s*', '' -replace '"""\s*$', ''
-    [pscustomobject]@{ Name = $_.BaseName; Path = $_.FullName; Desc = $first }
+    $desc = ($first -replace '^[^ ]+ - ', '')
+    $tag = 'tool'
+    if ($desc -match '^\[(\w+)\]\s*') { $tag = $Matches[1]; $desc = $desc -replace '^\[\w+\]\s*', '' }
+    [pscustomobject]@{ Name = $_.BaseName; Path = $_.FullName; Desc = $desc; Tag = $tag }
   }
 }
 
@@ -44,10 +47,10 @@ function Run-Tool($t, $extra) {
 }
 
 $builtin = @(
-  @{ Key='status'; Desc='Battery, DPI, polling rate of all devices'; Args=@('status') },
-  @{ Key='dpi';    Desc='Show / set mouse DPI';                      Args=@('dpi') },
-  @{ Key='rate';   Desc='Show / set mouse polling interval';         Args=@('rate') },
-  @{ Key='light';  Desc='G915 lighting: solid / off / cycle / key';   Args=@('light') }
+  @{ Key='status'; Desc='Battery, DPI, polling rate'; Args=@('status') },
+  @{ Key='dpi';    Desc='Mouse DPI';                      Args=@('dpi') },
+  @{ Key='rate';   Desc='Mouse polling rate';         Args=@('rate') },
+  @{ Key='light';  Desc='Keyboard lighting';   Args=@('light') }
 )
 
 $logDir = Join-Path $PSScriptRoot 'logs'
@@ -67,16 +70,24 @@ if ($args.Count -gt 0) {
 }
 
 if (-not (Test-Path $py)) { Update-All }
+$showDev = $false
 while ($true) {
   $tools = @(Get-Tools)
   Write-Host "`n=== logi-control ===" -ForegroundColor Cyan
   $i = 1; $map = @{}
-  foreach ($b in $builtin) { Write-Host ("  {0}) {1,-8} {2}" -f $i, $b.Key, $b.Desc); $map["$i"] = @{ kind='b'; v=$b }; $i++ }
-  foreach ($t in $tools)   { Write-Host ("  {0}) {1,-8} {2}" -f $i, $t.Name, $t.Desc); $map["$i"] = @{ kind='t'; v=$t }; $i++ }
-  Write-Host '  u) update     q) quit'
+  function Show-Item($label, $desc, $entry) { Write-Host ("  {0,2}) {1,-16} {2}" -f $script:i, $label, $desc); $script:map["$($script:i)"] = $entry; $script:i++ }
+  Write-Host ' Controls' -ForegroundColor DarkCyan
+  foreach ($b in $builtin) { Show-Item $b.Key $b.Desc @{ kind='b'; v=$b } }
+  $cap = @($tools | Where-Object Tag -eq 'capture')
+  if ($cap.Count) { Write-Host ' Learn a device (records G HUB)' -ForegroundColor DarkCyan; foreach ($t in $cap) { Show-Item ($t.Name -replace '^capture_','') $t.Desc @{ kind='t'; v=$t } } }
+  $other = @($tools | Where-Object { $_.Tag -notin 'capture','dev' })
+  if ($other.Count) { Write-Host ' Tools' -ForegroundColor DarkCyan; foreach ($t in $other) { Show-Item $t.Name $t.Desc @{ kind='t'; v=$t } } }
+  if ($showDev) { Write-Host ' Developer' -ForegroundColor DarkCyan; foreach ($t in @($tools | Where-Object Tag -eq 'dev')) { Show-Item $t.Name $t.Desc @{ kind='t'; v=$t } } }
+  Write-Host '  u) update   d) developer tools   q) quit' -ForegroundColor DarkGray
   $c = (Read-Host 'Choose').Trim().ToLower()
   if ($c -eq 'q') { break }
   if ($c -eq 'u') { Update-All; continue }
+  if ($c -eq 'd') { $showDev = -not $showDev; continue }
   if (-not $map.ContainsKey($c)) { continue }
   $extra = @()
   $sel = $map[$c]

@@ -1,4 +1,4 @@
-"""probe.py - read-only scan of Logitech HID interfaces and HID++ 2.0 features.
+"""probe.py - [dev] Scan all Logitech devices and their features
 
 What it does:
   1. Lists every HID interface with vendor id 0x046D (Logitech): path, interface number,

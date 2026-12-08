@@ -1,4 +1,4 @@
-"""lighting_diag.py - tries variants of the G915 solid-color command to find which one the keyboard accepts"""
+"""lighting_diag.py - [dev] Try lighting command variants"""
 import sys, os, json, time
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src"))
 from logi_control.hidpp import open_devices, HidppError
