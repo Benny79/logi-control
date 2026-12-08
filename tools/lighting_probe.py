@@ -1,4 +1,4 @@
-"""lighting_probe.py - read-only query of lighting features (8070/8071/8081) on all devices; writes logs\\lighting-probe.json"""
+"""lighting_probe.py - read-only query of lighting features (8070, 8071, 8081); saves results to logs"""
 import sys, os, json, time
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src"))
 from logi_control.hidpp import open_devices, HidppError

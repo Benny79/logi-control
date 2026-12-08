@@ -29,7 +29,7 @@ function Update-All {
 
 function Get-Tools {
   Get-ChildItem tools -Filter *.py -ErrorAction SilentlyContinue | ForEach-Object {
-    $first = (Get-Content $_.FullName -TotalCount 1) -replace '^\s*(r?"""|#)\s*', ''
+    $first = (Get-Content $_.FullName -TotalCount 1) -replace '^\s*(r?"""|#)\s*', '' -replace '"""\s*$', ''
     [pscustomobject]@{ Name = $_.BaseName; Path = $_.FullName; Desc = $first }
   }
 }
