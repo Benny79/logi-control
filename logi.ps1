@@ -10,12 +10,21 @@ $env:PYTHONPATH = Join-Path $PSScriptRoot 'src'
 
 function Update-All {
   $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
-  Write-Host '== updating' -ForegroundColor Cyan
-  git pull --ff-only 2>&1 | Out-Host
-  if (-not (Test-Path $py)) { & py -3 -m venv .venv 2>&1 | Out-Null }
+  $steps = 4
+  function Step($n, $msg) { Write-Progress -Activity 'Updating logi-control' -Status "[$n/$steps] $msg" -PercentComplete (($n - 1) / $steps * 100); Write-Host "[$n/$steps] $msg" -ForegroundColor Cyan }
+  Step 1 'Pulling latest code'
+  git pull --ff-only 2>&1 | ForEach-Object { Write-Host "      $_" }
+  Step 2 'Checking Python environment'
+  if (-not (Test-Path $py)) { Write-Host '      creating .venv (first time only)'; & py -3 -m venv .venv 2>&1 | Out-Null } else { Write-Host '      .venv present' }
+  Step 3 'Installing dependencies'
   & $py -m pip install -q --upgrade -r requirements.txt 2>&1 | Out-Null
+  Write-Host '      done'
+  Step 4 'Listing tools'
+  $n = @(Get-Tools).Count
+  Write-Host "      $n tool(s) available"
+  Write-Progress -Activity 'Updating logi-control' -Completed
+  Write-Host ('Update complete, at commit ' + (git rev-parse --short HEAD)) -ForegroundColor Green
   $ErrorActionPreference = $old
-  Write-Host ('== at ' + (git rev-parse --short HEAD)) -ForegroundColor Cyan
 }
 
 function Get-Tools {
