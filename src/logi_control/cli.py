@@ -58,11 +58,26 @@ def main(argv=None):
             d = pick(devices, args.device)[0]
             v = args.values
             say(f"Sending: light {args.mode} {' '.join(v)}  ->  {d.name}")
+            if args.mode == "demo":
+                import time
+                steps = [("red", lambda: lt.solid(d, 255, 0, 0)), ("green", lambda: lt.solid(d, 0, 255, 0)),
+                         ("blue", lambda: lt.solid(d, 0, 0, 255)), ("white", lambda: lt.solid(d, 255, 255, 255)),
+                         ("key A = purple", lambda: lt.set_keys(d, {lt.key_id("A"): (160, 0, 255)})),
+                         ("color cycle", lambda: lt.cycle(d, 3000)), ("off", lambda: lt.off(d))]
+                ok = 0
+                for i, (label, fn) in enumerate(steps, 1):
+                    bar = "#" * i + "." * (len(steps) - i)
+                    try:
+                        fn(); ok += 1; say(f"[{i}/{len(steps)}] [{bar}] {label}: OK"); time.sleep(2.5)
+                    except HidppError as e:
+                        say(f"[{i}/{len(steps)}] [{bar}] {label}: FAILED ({e})")
+                say(f"Demo finished: {ok}/{len(steps)} steps worked. Reopen G HUB to restore your profile.")
+                return
             if args.mode == "solid": lt.solid(d, *map(int, v[:3]))
             elif args.mode == "off": lt.off(d)
             elif args.mode == "cycle": lt.cycle(d, int(v[0]) if v else 5000)
             elif args.mode == "key": lt.set_keys(d, {lt.key_id(v[0]): tuple(map(int, v[1:4]))})
-            else: sys.exit("modes: solid R G B | off | cycle [speed_ms] | key KEY R G B")
+            else: sys.exit("modes: demo | solid R G B | off | cycle [speed_ms] | key KEY R G B")
             say("Done. (If nothing changed, close G HUB and try again.)")
         elif args.cmd == "rate":
             d = pick(devices, args.device)[0]
