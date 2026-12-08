@@ -26,16 +26,16 @@ def key_id(name):
         return int(n)
     raise ValueError(f"unknown key {name!r} (use A-Z, 0-9, or a raw id number)")
 
-def solid(dev, r, g, b):
+def solid_effect(dev, r, g, b):
     _rgb(r, g, b)
     for c in CLUSTERS:
         dev.call(F_RGB_EFFECTS, 1, bytes([c, 1, r, g, b, 2, 0, 0, 0, 0, 0, 0, 1]))
 
-def off(dev):
+def off_effect(dev):
     for c in CLUSTERS:
         dev.call(F_RGB_EFFECTS, 1, bytes([c, 0] + [0] * 9 + [1]))
 
-def cycle(dev, speed_ms=5000, brightness=100):
+def cycle_effect(dev, speed_ms=5000, brightness=100):
     if not 1 <= brightness <= 100:
         raise ValueError("brightness is 1-100")
     p = speed_ms.to_bytes(2, "big")
@@ -69,3 +69,40 @@ def release(dev):
     """Hand control back to the keyboard's built-in memory."""
     dev.call(F_ONBOARD, 1, bytes([1]))
     return get_mode(dev)
+
+
+# ---- Whole-keyboard frames over PerKeyLightingV2 (the method that works on the G915) ----
+# Layout taken from G HUB's own solid-color frame: three key ranges plus one list of extra keys.
+ALL_RANGES = ((0x01, 0x2E), (0x30, 0x60), (0x68, 0x6F))
+ALL_LIST = (0x62, 0x99, 0x9B, 0x9C, 0x9D, 0x9E, 0xB4, 0xB5, 0xB6, 0xB7, 0xB8, 0xD2)
+
+def fill(dev, r, g, b, commit=True):
+    _rgb(r, g, b)
+    dev.call(F_PER_KEY, 5, b"".join(bytes([a, z, r, g, b]) for a, z in ALL_RANGES))
+    dev.call(F_PER_KEY, 6, bytes([r, g, b]) + bytes(ALL_LIST))
+    if commit:
+        dev.call(F_PER_KEY, 7, b"")
+
+def solid(dev, r, g, b):
+    fill(dev, r, g, b)
+
+def off(dev):
+    fill(dev, 0, 0, 0)
+
+def hsv(h, s=1.0, v=1.0):
+    import colorsys
+    r, g, b = colorsys.hsv_to_rgb(h % 1.0, s, v)
+    return int(r * 255), int(g * 255), int(b * 255)
+
+def cycle(dev, speed_ms=5000, seconds=10, progress=None):
+    """Software color cycle: whole keyboard hue rotates once per speed_ms for the given seconds."""
+    import time
+    t0 = time.time()
+    while True:
+        el = time.time() - t0
+        if el >= seconds:
+            break
+        fill(dev, *hsv(el * 1000 / speed_ms))
+        if progress: progress(el / seconds)
+        time.sleep(0.05)
+    fill(dev, 0, 0, 0)

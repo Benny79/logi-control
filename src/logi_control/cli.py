@@ -72,7 +72,7 @@ def main(argv=None):
                 steps = [("red", lambda: lt.solid(d, 255, 0, 0)), ("green", lambda: lt.solid(d, 0, 255, 0)),
                          ("blue", lambda: lt.solid(d, 0, 0, 255)), ("white", lambda: lt.solid(d, 255, 255, 255)),
                          ("key A = purple", lambda: lt.set_keys(d, {lt.key_id("A"): (160, 0, 255)})),
-                         ("color cycle", lambda: lt.cycle(d, 3000)), ("off", lambda: lt.off(d))]
+                         ("color cycle (8 s)", lambda: lt.cycle(d, 3000, 8, lambda f: say(f"      cycling... {int(f*100)}%"))), ("off", lambda: lt.off(d))]
                 ok = 0
                 for i, (label, fn) in enumerate(steps, 1):
                     bar = "#" * i + "." * (len(steps) - i)
@@ -84,7 +84,7 @@ def main(argv=None):
                 return
             if args.mode == "solid": lt.solid(d, *map(int, v[:3]))
             elif args.mode == "off": lt.off(d)
-            elif args.mode == "cycle": lt.cycle(d, int(v[0]) if v else 5000)
+            elif args.mode == "cycle": lt.cycle(d, int(v[0]) if v else 5000, 10, lambda f: say(f"  cycling... {int(f*100)}%"))
             elif args.mode == "key": lt.set_keys(d, {lt.key_id(v[0]): tuple(map(int, v[1:4]))})
             else: sys.exit("modes: demo | release | solid R G B | off | cycle [speed_ms] | key KEY R G B")
             say("Done. (If nothing changed, close G HUB and try again.)")
