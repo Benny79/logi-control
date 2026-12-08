@@ -4,7 +4,7 @@ import hid
 
 LOGITECH = 0x046D
 LONG_REPORT = 0x11
-SWID = 0x0A
+SWID = 0x0E
 RECEIVER_PIDS = {0xC53A, 0xC541, 0xC539, 0xC52B, 0xC547, 0xC54D}
 
 # Feature ids used by this project (public HID++ 2.0 documentation).

@@ -57,7 +57,7 @@ def main(argv=None):
         elif args.cmd == "light":
             d = pick(devices, args.device)[0]
             v = args.values
-            say(f"Sending lighting command to {d.name}...")
+            say(f"Sending: light {args.mode} {' '.join(v)}  ->  {d.name}")
             if args.mode == "solid": lt.solid(d, *map(int, v[:3]))
             elif args.mode == "off": lt.off(d)
             elif args.mode == "cycle": lt.cycle(d, int(v[0]) if v else 5000)
@@ -73,7 +73,7 @@ def main(argv=None):
             else:
                 print(json.dumps(before, indent=2))
     except (HidppError, ValueError) as e:
-        sys.exit(f"error: {e}")
+        sys.exit(f"error ({args.cmd} {getattr(args, 'mode', '')}): {e}")
     finally:
         for c in channels:
             c.close()
