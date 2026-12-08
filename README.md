@@ -12,7 +12,10 @@ Linux and Windows. Target hardware: G502 LIGHTSPEED + POWERPLAY, G915, PRO X 2 L
 
 ## Phases
 
-1. `tools/probe.py`: read-only inventory of HID interfaces and HID++ features (this commit).
+1. `tools/probe.py`: read-only inventory of HID interfaces and HID++ features.
+   Findings so far: the G915 speaks HID++ 4.2 (37 features incl. RGBEffects, PerKeyLightingV2,
+   GKey, OnboardProfiles); the PRO X 2 uses two vendor channels with report IDs 0x06/0x07 and 0x51,
+   not standard HID++ report IDs, so its protocol needs capture work.
 2. Mouse and keyboard core: DPI, buttons, polling rate, battery, per-key lighting.
 3. Headset: capture-based work on the PRO X 2 (EQ, sidetone, mic).
 4. Synced lighting scenes and a Qt UI.

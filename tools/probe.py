@@ -27,7 +27,8 @@ RECEIVER_PIDS = {0xC53A: "POWERPLAY receiver", 0xC541: "G915 LIGHTSPEED receiver
 FEATURES = {
     0x0000: "IRoot", 0x0001: "IFeatureSet", 0x0003: "DeviceFirmwareVersion",
     0x0005: "DeviceNameAndType", 0x0007: "DeviceFriendlyName", 0x0020: "ConfigChange",
-    0x1000: "BatteryLevelStatus", 0x1004: "UnifiedBattery", 0x1B04: "ReprogControlsV4",
+    0x1000: "BatteryLevelStatus", 0x1001: "BatteryVoltage", 0x1814: "ChangeHost", 0x1815: "HostsInfo",
+    0x8081: "PerKeyLightingV2", 0x1004: "UnifiedBattery", 0x1B04: "ReprogControlsV4",
     0x1D4B: "WirelessDeviceStatus", 0x1E00: "HiddenFeatures", 0x2201: "AdjustableDPI",
     0x4521: "DisableKeysByUsage", 0x8010: "GKey", 0x8020: "MKeys", 0x8030: "MRKey",
     0x8040: "BrightnessControl", 0x8060: "ReportRate", 0x8061: "ExtendedAdjustableReportRate",
@@ -72,19 +73,28 @@ class Hidpp:
     """Minimal HID++ 2.0 request/response over a long-report hidraw channel."""
     def __init__(self, dev, timeout_ms=400):
         self.dev, self.timeout_ms = dev, timeout_ms
+        self.raw_seen = []          # every report read, kept for diagnostics (hex strings)
 
-    def request(self, index, feat_idx, function, params=b""):
+    def drain(self):
+        while True:
+            r = self.dev.read(20, 10)
+            if not r:
+                return
+            self.raw_seen.append(bytes(r).hex())
+
+    def request(self, index, feat_idx, function, params=b"", timeout_ms=None):
         msg = bytearray(20)
         msg[0], msg[1], msg[2] = LONG_REPORT, index, feat_idx
         msg[3] = (function << 4) | SWID
         msg[4:4 + len(params)] = params
         self.dev.write(bytes(msg))
-        deadline = time.time() + self.timeout_ms / 1000
+        deadline = time.time() + (timeout_ms or self.timeout_ms) / 1000
         while time.time() < deadline:
             r = self.dev.read(20, 50)
             if not r or len(r) < 4:
                 continue
             r = bytes(r)
+            self.raw_seen.append(r.hex())
             if r[1] != index:
                 continue
             if r[2] == 0xFF and r[3] == feat_idx:       # HID++ 2.0 error
@@ -100,7 +110,12 @@ class Hidpp:
 
 def probe_device(h, index):
     info = {"slot": index}
-    ping = h.request(index, 0x00, 1)
+    ping = None
+    for _ in range(4):                       # a sleeping wireless device may drop the first ping
+        ping = h.request(index, 0x00, 1, timeout_ms=800)
+        if ping is not None:
+            break
+        time.sleep(0.5)
     if ping is None:
         return None
     info["protocol"] = f"{ping[0]}.{ping[1]}"
@@ -137,12 +152,14 @@ def probe_receiver(entry):
     dev.set_nonblocking(0)
     try:
         h = Hidpp(dev)
+        h.drain()
+        print("    (move or click the mouse / press a key now to wake wireless devices)")
         found = []
-        for idx in range(1, 7):
+        for idx in list(range(1, 7)) + [0xFF]:
             d = probe_device(h, idx)
             if d:
                 found.append(d)
-        return found
+        return found, h.raw_seen
     finally:
         dev.close()
 
@@ -174,7 +191,7 @@ def main():
                 rec["error"] = "no long-report HID++ collection found"
             else:
                 try:
-                    rec["devices"] = probe_receiver(long_ifaces[0])
+                    rec["devices"], rec["raw_seen"] = probe_receiver(long_ifaces[0])
                 except Exception as ex:
                     rec["error"] = repr(ex)
             result["receivers"].append(rec)
