@@ -50,7 +50,8 @@ $builtin = @(
   @{ Key='status'; Desc='Battery, DPI, polling rate'; Args=@('status') },
   @{ Key='dpi';    Desc='Mouse DPI';                      Args=@('dpi') },
   @{ Key='rate';   Desc='Mouse polling rate';         Args=@('rate') },
-  @{ Key='light';  Desc='Keyboard lighting';   Args=@('light') }
+  @{ Key='light';  Desc='Lighting (keyboard or mouse)';   Args=@('light') },
+  @{ Key='scene';  Desc='Apply a lighting scene to everything';   Args=@('scene') }
 )
 
 $logDir = Join-Path $PSScriptRoot 'logs'
@@ -75,7 +76,7 @@ while ($true) {
   $tools = @(Get-Tools)
   Write-Host "`n=== logi-control ===" -ForegroundColor Cyan
   $i = 1; $map = @{}
-  function Show-Item($label, $desc, $entry) { Write-Host ("  {0,2}) {1,-16} {2}" -f $script:i, $label, $desc); $script:map["$($script:i)"] = $entry; $script:i++ }
+  function Show-Item($label, $desc, $entry) { Write-Host ("  {0,2}) {1,-18} {2}" -f $script:i, $label, $desc); $script:map["$($script:i)"] = $entry; $script:i++ }
   Write-Host ' Controls' -ForegroundColor DarkCyan
   foreach ($b in $builtin) { Show-Item $b.Key $b.Desc @{ kind='b'; v=$b } }
   $cap = @($tools | Where-Object Tag -eq 'capture')
@@ -96,9 +97,14 @@ while ($true) {
     if ($val) { $extra = @('--set', $val) }
   }
   if ($sel.kind -eq 'b' -and $sel.v.Key -eq 'light') {
-    Write-Host '  examples:  demo   |   release   |   solid 255 0 0   |   off   |   cycle 5000   |   key A 255 255 255'
+    Write-Host '  examples:  demo | release | mouse solid 255 0 0 | keyboard off |   solid 255 0 0   |   off   |   cycle 5000   |   key A 255 255 255'
     $line = Read-Host 'Lighting command'
     $extra = @($line -split '\s+' | Where-Object { $_ })
+  }
+  if ($sel.kind -eq 'b' -and $sel.v.Key -eq 'scene') {
+    & $py -m logi_control scene list | ForEach-Object { Write-Host "   $_" }
+    $nm = Read-Host 'Scene name'
+    $extra = @('apply', $nm)
   }
   try {
     if ($sel.kind -eq 'b') { & $py -m logi_control @($sel.v.Args) @extra } else { Run-Tool $sel.v $extra }

@@ -106,3 +106,35 @@ def cycle(dev, speed_ms=5000, seconds=10, progress=None):
         if progress: progress(el / seconds)
         time.sleep(0.05)
     fill(dev, 0, 0, 0)
+
+
+# ---- G502 (ColorLEDEffects 0x8070), from G HUB capture: fn3 = [zone, effect, r, g, b, 2] ----
+F_COLOR_LED = 0x8070
+
+def mouse_zone(dev, zone, r, g, b):
+    _rgb(r, g, b)
+    dev.call(F_COLOR_LED, 3, bytes([zone, 1, r, g, b, 2]))
+
+def mouse_zone_off(dev, zone):
+    dev.call(F_COLOR_LED, 3, bytes([zone, 0, 0, 0, 0, 2]))
+
+def mouse_solid(dev, r, g, b, zones=(0, 1)):
+    """Returns the zones that accepted the command (zone 0 = front LEDs; zone 1 is probably the logo)."""
+    ok = []
+    for z in zones:
+        try:
+            mouse_zone(dev, z, r, g, b); ok.append(z)
+        except Exception:
+            pass
+    if not ok:
+        raise RuntimeError("mouse refused lighting on every zone")
+    return ok
+
+def mouse_off(dev, zones=(0, 1)):
+    ok = []
+    for z in zones:
+        try:
+            mouse_zone_off(dev, z); ok.append(z)
+        except Exception:
+            pass
+    return ok

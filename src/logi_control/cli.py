@@ -1,6 +1,6 @@
 """Command line: python -m logi_control <status|dpi|rate> ..."""
 import argparse, json, sys
-from . import features as fx, lighting as lt
+from . import features as fx, lighting as lt, scenes as sc
 from .hidpp import open_devices, HidppError, F_BATTERY_VOLTAGE, F_DPI, F_REPORT_RATE
 
 
@@ -36,7 +36,11 @@ def main(argv=None):
     p.add_argument("--device", default="mouse"); p.add_argument("--set", type=int)
     p = sub.add_parser("light", help="G915 lighting: solid R G B | off | cycle [speed_ms] | key KEY R G B")
     p.add_argument("mode"); p.add_argument("values", nargs="*"); p.add_argument("--device", default="g915")
+    p = sub.add_parser("scene", help="scene list | scene apply NAME")
+    p.add_argument("action"); p.add_argument("name", nargs="?")
     args = ap.parse_args(argv)
+    if args.cmd == "scene" and args.action == "list":
+        print("\n".join(sc.list_scenes())); return
 
     def say(m):
         print(m, file=sys.stderr, flush=True)
@@ -54,10 +58,29 @@ def main(argv=None):
                 print(f"after:  {fx.set_dpi(d, args.set)} DPI")
             else:
                 print(json.dumps(before, indent=2))
+        elif args.cmd == "scene":
+            allsc = sc.list_scenes()
+            if args.action == "list":
+                for n in allsc: print(n)
+            elif args.action == "apply":
+                if args.name not in allsc: sys.exit(f"no scene {args.name!r}; have: {', '.join(allsc)}")
+                kb = next((x for x in devices if "G915" in x.name), None)
+                ms = next((x for x in devices if "G502" in x.name), None)
+                say(f"Applying scene {args.name}...")
+                sc.apply(allsc[args.name], kb, ms, say)
+                say("Done. Use light > release or reopen G HUB to restore.")
         elif args.cmd == "light":
+            if args.mode in ("mouse", "keyboard"):
+                args.device = "g502" if args.mode == "mouse" else "g915"
+                args.mode, args.values = args.values[0], args.values[1:]
             d = pick(devices, args.device)[0]
             v = args.values
             say(f"Sending: light {args.mode} {' '.join(v)}  ->  {d.name}")
+            if "G502" in d.name:
+                if args.mode == "solid": say(f"  zones lit: {lt.mouse_solid(d, *map(int, v[:3]))}")
+                elif args.mode == "off": say(f"  zones off: {lt.mouse_off(d)}")
+                else: sys.exit("mouse modes: solid R G B | off")
+                say("Done."); return
             if args.mode == "release":
                 say(f"Control handed back to keyboard memory (mode now {lt.release(d)}).")
                 return
