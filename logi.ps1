@@ -49,6 +49,14 @@ $builtin = @(
   @{ Key='rate';   Desc='Show / set mouse polling interval';         Args=@('rate') }
 )
 
+$logDir = Join-Path $PSScriptRoot 'logs'
+New-Item -ItemType Directory -Force $logDir | Out-Null
+$logFile = Join-Path $logDir ("session-{0:yyyyMMdd-HHmmss}.log" -f (Get-Date))
+Start-Transcript -Path $logFile -Force | Out-Null
+Write-Host "Logging this session to: $logFile" -ForegroundColor DarkGray
+# keep only the 20 newest session logs
+Get-ChildItem $logDir -Filter 'session-*.log' | Sort-Object LastWriteTime -Descending | Select-Object -Skip 20 | Remove-Item -Force -ErrorAction SilentlyContinue
+try {
 if ($args.Count -gt 0) {
   switch ($args[0]) {
     'update' { Update-All; return }
@@ -78,4 +86,8 @@ while ($true) {
   try {
     if ($sel.kind -eq 'b') { & $py -m logi_control @($sel.v.Args) @extra } else { Run-Tool $sel.v $extra }
   } catch { Write-Host $_ -ForegroundColor Red }
+}
+} finally {
+  try { Stop-Transcript | Out-Null } catch {}
+  Copy-Item $logFile (Join-Path $logDir 'latest.log') -Force -ErrorAction SilentlyContinue
 }
