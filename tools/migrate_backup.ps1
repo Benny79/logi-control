@@ -19,6 +19,7 @@
 param(
     [Parameter(Mandatory = $true)][string]$Target,
     [switch]$ScanOnly,
+    [switch]$Cloud,   # target is a cloud-synced folder (OneDrive/Dropbox/Drive) on a drive you keep
     [switch]$IncludeOneDrive
 )
 
@@ -50,8 +51,8 @@ $targetRoot = [System.IO.Path]::GetPathRoot($Target)
 if (-not (Test-Path $targetRoot)) { Write-Host "Target drive $targetRoot not found. Plug in the USB drive." -ForegroundColor Red; exit 1 }
 # Refuse to back up onto a drive that is itself being formatted
 $sysDrives = @('C:\', 'E:\', 'F:\', 'G:\', 'H:\')
-if ($sysDrives -contains $targetRoot.ToUpper()) {
-    Write-Host "Target $targetRoot is one of the drives you plan to format. Pick the USB drive." -ForegroundColor Red; exit 1
+if (-not $Cloud -and $sysDrives -contains $targetRoot.ToUpper()) {
+    Write-Host "Target $targetRoot is one of the drives you plan to format. Pick the USB drive, or add -Cloud if it is a cloud-synced folder." -ForegroundColor Red; exit 1
 }
 
 # name, path, recommended, note
@@ -180,5 +181,5 @@ Log ("Copied {0} locations, {1}. Problems: {2}" -f $results.Count, (Fmt $doneByt
 foreach ($b in $bad) { Log ("  CHECK: {0} (exit {1}, {2}) see robocopy logs in {3}" -f $b.Name, $b.CopyExit, $b.Verify, $logDir) }
 Log "Manifest: $manifestFile"
 Log "Log:      $logFile"
-if ($bad.Count -eq 0) { Write-Host "`nAll copied and verified. Do NOT format yet - finish the checklist (docs\MIGRATION.md)." -ForegroundColor Green }
+if ($bad.Count -eq 0) { Write-Host "`nAll copied and verified. Files are copied locally; WAIT for your cloud client to finish uploading (no pending/sync icons), then finish the checklist (docs\MIGRATION.md)." -ForegroundColor Green }
 else { Write-Host "`nSome folders need attention. Run again to resume, or tell Claude." -ForegroundColor Yellow }
