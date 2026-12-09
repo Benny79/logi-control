@@ -58,7 +58,7 @@ if [ $# -gt 0 ]; then
     update) update_all; exit ;;
     install-udev) install_udev; exit ;;
     tool) p=$(tool_list | awk -F'|' -v n="$2" '$1==n{print $4}'); [ -n "$p" ] && run_tool "$p" "${@:3}" || echo "No tool '$2'"; exit ;;
-    *) "$PY" -m logi_control "$@"; exit ;;
+    *) [ -x "$PY" ] || update_all; "$PY" -m logi_control "$@"; exit ;;
   esac
 fi
 
