@@ -109,9 +109,9 @@ while ($true) {
     $extra = @($line -split '\s+' | Where-Object { $_ })
   }
   if ($sel.kind -eq 'b' -and $sel.v.Key -eq 'headset') {
-    $lv = Read-Host 'Sidetone 0-100 | sweep | eq flat/bass/fps/moba'
+    $lv = Read-Host 'Sidetone 0-100 | sweep | eq flat/bass/fps/moba | eq gains 12 0 0 0 0'
     if ($lv -eq 'sweep') { $extra = @('sweep') }
-    elseif ($lv -match '^eq\s+(\w+)$') { $extra = @('eq', '--extra', $Matches[1]) }
+    elseif ($lv -match '^eq\s+(.+)$') { $extra = @('eq', '--extra', $Matches[1]) }
     else { $extra = @('sidetone', $lv) }
   }
   if ($sel.kind -eq 'b' -and $sel.v.Key -eq 'scene') {

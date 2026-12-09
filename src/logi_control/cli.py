@@ -50,6 +50,10 @@ def main(argv=None):
             say2("Sweep done. Tell Claude which levels you could hear."); return
         if args.action == "eq":
             nm = args.extra
+            if nm and nm.startswith("gains"):
+                try: hs.set_eq_gains([int(x) for x in nm.split()[1:]], say2)
+                except (RuntimeError, ValueError, OSError) as e: sys.exit(f"error (headset): {e}")
+                say2("Done."); return
             if nm in (None, "list"): print("\n".join(hs.eq_names())); return
             try: hs.set_eq(nm, say2)
             except (RuntimeError, ValueError, OSError) as e: sys.exit(f"error (headset): {e}")

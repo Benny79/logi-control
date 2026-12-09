@@ -69,3 +69,22 @@ def set_eq(name, say=print):
         _log(f"eq {name}: sent {len(frames)} reports")
     finally:
         h.close()
+
+
+def set_eq_gains(gains, say=print):
+    """EXPERIMENT: sends the flat frame with only the five gain bytes (80/240/750/2200/6600 Hz, whole dB, -12..12)
+    changed and the filter coefficients left as in 'flat'. Tests whether the headset follows the gain bytes alone."""
+    import json
+    if len(gains) != 5 or any(not -12 <= g <= 12 for g in gains):
+        raise ValueError("give 5 gains between -12 and 12, e.g. 12 0 0 0 0")
+    frames = [bytearray.fromhex(f) for f in json.load(open(_EQ))["flat"]]
+    for i, g in enumerate(gains):
+        frames[0][14 + 4 * i] = g & 0xFF
+    h = open_headset()
+    try:
+        for i, fr in enumerate(frames, 1):
+            say(f"  [{i}/{len(frames)}] [{'#' * i}{'.' * (len(frames) - i)}] sending EQ chunk")
+            h.write(bytes(fr)); time.sleep(0.05)
+        _log(f"eqgain {gains}: sent {len(frames)} reports")
+    finally:
+        h.close()
