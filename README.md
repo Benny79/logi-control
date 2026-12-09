@@ -33,3 +33,18 @@ Results are written to `probe-output\<HOST>-<timestamp>\` (git-ignored).
 
 The probe only reads: it lists HID interfaces and report descriptors, and asks Logitech
 receivers which HID++ 2.0 features each paired device reports. It sends nothing to the headset.
+
+## Linux (CachyOS / Arch)
+
+```bash
+git clone https://github.com/Benny79/logi-control.git && cd logi-control
+sudo pacman -S --needed git python base-devel libusb hidapi   # only if pip cannot build hidapi
+./run.sh install-udev      # once: lets your user open Logitech devices without sudo
+./run.sh update            # creates .venv and installs dependencies
+./run.sh                   # same menu as logi.ps1 (gui, status, dpi, rate, light, headset, scene)
+```
+
+After installing the udev rule, unplug and replug the receivers (or the USB cable), or log out and in.
+Devices are found through hidraw: wireless ones via their receiver, and a keyboard on its charging
+cable directly over USB. Use `./run.sh gui` for the control window (installs PySide6 the first time).
+The `capture_*` tools need Logitech G HUB and only work on Windows.
