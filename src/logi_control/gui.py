@@ -70,6 +70,7 @@ def main():
 
         def scan(self):
             def work(log):
+                log("Tip: tap a key on the keyboard and move the mouse now - sleeping devices don't answer.")
                 devs, _ch = open_devices(log)
                 self.devices = devs
                 return read_status(devs)
@@ -104,7 +105,11 @@ def main():
                         self.rate.clear()
                         for ms in d["report_rate"]["supported_ms"]: self.rate.addItem(f"{ms} ms ({round(1000/ms)} Hz)", ms)
                         self.rate.setCurrentIndex(max(0, self.rate.findData(d["report_rate"]["current_ms"])))
-            self.info.setText("\n".join(lines) or "No devices found")
+            missing = [n for n in ("G502", "G915") if not any(n in d["name"] for d in st)]
+            if missing:
+                lines.append("")
+                lines.append("NOT FOUND: " + ", ".join(missing) + "  -> tap a key / move the mouse to wake it, then click Rescan devices.")
+            self.info.setText("\n".join(lines) or "No devices found - wake the keyboard and mouse, then click Rescan devices.")
         def set_dpi(self):
             d = self.dev("G502"); val = self.dpi.value()
             if d: self.run(f"Setting DPI {val}", lambda log: fx.set_dpi(d, val))

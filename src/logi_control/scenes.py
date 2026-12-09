@@ -21,7 +21,7 @@ def apply(scene, keyboard, mouse, say=print):
     if "mouse" in scene: steps.append(("mouse", mouse, scene["mouse"]))
     for i, (label, dev, cfg) in enumerate(steps, 1):
         if dev is None:
-            say(f"[{i}/{len(steps)}] {label}: not connected, skipped"); continue
+            say(f"[{i}/{len(steps)}] {label}: not found (wake it with a key press / mouse move, then rescan), skipped"); continue
         try:
             if label == "keyboard":
                 lt.host_mode(dev)
