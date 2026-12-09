@@ -224,6 +224,7 @@ def main(start_in_tray=False):
             self.kb = KeyboardWidget(); gl.addWidget(self.kb, 1)
             self.kb.changed.connect(self.kb_selection); self.kb.clicked.connect(self.kb_clicked)
             self.kb_label = QLabel("Click a key (Ctrl+click adds, drag selects several). Keys you haven't coloured stay dark.")
+            self.kb_label.setWordWrap(True); self.kb_label.setMinimumWidth(100)    # long text must never widen the window
             gl.addWidget(self.kb_label)
             row = QHBoxLayout()
             self.paint_on_click = QCheckBox("Click paints with the colour"); self.paint_on_click.setChecked(True)
@@ -243,7 +244,9 @@ def main(start_in_tray=False):
         def rgb(self): return (self.color.red(), self.color.green(), self.color.blue())
         def kb_selection(self):
             names = [NAME_OF[i] for i in sorted(self.kb.selected)]
-            self.kb_label.setText("Selected: " + (", ".join(names) if names else "none") + "   (Ctrl+click adds, drag selects several)")
+            if len(names) > 12: txt = f"{len(names)} keys ({', '.join(names[:12])}, ...)"
+            else: txt = ", ".join(names) if names else "none"
+            self.kb_label.setText("Selected: " + txt + "   (Ctrl+click adds, drag selects several)")
         def kb_clicked(self, kid):
             if self.paint_on_click.isChecked(): self.kb.colors[kid] = self.rgb(); self.kb.update(); self.kb_live()
         def kb_live(self):
