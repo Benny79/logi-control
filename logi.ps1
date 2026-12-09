@@ -47,6 +47,7 @@ function Run-Tool($t, $extra) {
 }
 
 $builtin = @(
+  @{ Key='gui'; Desc='Open the control window'; Args=@('gui') },
   @{ Key='status'; Desc='Battery, DPI, polling rate'; Args=@('status') },
   @{ Key='dpi';    Desc='Mouse DPI';                      Args=@('dpi') },
   @{ Key='rate';   Desc='Mouse polling rate';         Args=@('rate') },

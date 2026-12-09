@@ -1,0 +1,208 @@
+"""logi-control window (PySide6): devices, lighting, scenes, headset. Run: python -m logi_control gui"""
+import subprocess, sys, traceback
+
+
+def _need_qt():
+    try:
+        import PySide6  # noqa: F401
+    except ImportError:
+        print("[setup] Installing PySide6 (one time, ~200 MB)...", flush=True)
+        cmd = [sys.executable, "-m", "pip", "install", "-q", "PySide6"]
+        if sys.platform != "win32" and sys.prefix == sys.base_prefix: cmd.insert(5, "--break-system-packages")
+        subprocess.check_call(cmd)
+
+
+def main():
+    _need_qt()
+    from PySide6.QtCore import Qt, QObject, QRunnable, QThreadPool, Signal, QTimer
+    from PySide6.QtGui import QColor
+    from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QTabWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel,
+                                   QPushButton, QSlider, QSpinBox, QComboBox, QColorDialog, QListWidget, QProgressBar,
+                                   QPlainTextEdit, QGroupBox, QCheckBox, QLineEdit, QMessageBox)
+    from . import features as fx, lighting as lt, scenes as sc, headset as hs
+    from .cli import status as read_status
+    from .hidpp import open_devices
+
+    class Sig(QObject):
+        done = Signal(object); failed = Signal(str); log = Signal(str)
+
+    class Job(QRunnable):
+        def __init__(self, fn):
+            super().__init__(); self.fn = fn; self.s = Sig()
+        def run(self):
+            try: self.s.done.emit(self.fn(self.s.log.emit))
+            except Exception as e:
+                self.s.failed.emit(f"{e}")
+                self.s.log.emit(traceback.format_exc(limit=2))
+
+    class Win(QMainWindow):
+        def __init__(self):
+            super().__init__()
+            self.setWindowTitle("logi-control"); self.resize(760, 640)
+            self.pool = QThreadPool(); self.pool.setMaxThreadCount(1)   # one device operation at a time
+            self.devices = []; self.busy = 0; self.color = QColor(0, 120, 255)
+            root = QWidget(); v = QVBoxLayout(root); self.setCentralWidget(root)
+            self.tabs = QTabWidget(); v.addWidget(self.tabs, 1)
+            self.log = QPlainTextEdit(); self.log.setReadOnly(True); self.log.setMaximumHeight(110); v.addWidget(self.log)
+            row = QHBoxLayout(); self.status = QLabel("Starting..."); self.bar = QProgressBar(); self.bar.setMaximumHeight(14)
+            self.bar.setRange(0, 1); self.bar.setValue(0); self.bar.setTextVisible(False)
+            row.addWidget(self.status, 1); row.addWidget(self.bar, 1); v.addLayout(row)
+            self._devices_tab(); self._light_tab(); self._scenes_tab(); self._headset_tab()
+            QTimer.singleShot(100, self.scan)
+
+        # ---- plumbing ----
+        def run(self, label, fn, then=None):
+            self.busy += 1; self.bar.setRange(0, 0); self.status.setText(label + "...")
+            self.say(label + "...")
+            j = Job(fn)
+            j.s.log.connect(self.say)
+            def fin():
+                self.busy -= 1
+                if not self.busy: self.bar.setRange(0, 1); self.bar.setValue(1)
+            def ok(r):
+                fin(); self.status.setText(label + ": done"); self.say(label + ": done")
+                if then: then(r)
+            def bad(m):
+                fin(); self.status.setText(label + ": FAILED"); self.say(label + ": FAILED - " + m)
+            j.s.done.connect(ok); j.s.failed.connect(bad); self.pool.start(j)
+        def say(self, m): self.log.appendPlainText(m)
+        def dev(self, needle): return next((d for d in self.devices if needle in d.name), None)
+
+        def scan(self):
+            def work(log):
+                devs, _ch = open_devices(log)
+                self.devices = devs
+                return read_status(devs)
+            self.run("Scanning devices (10-30 s)", work, self.show_status)
+
+        # ---- devices ----
+        def _devices_tab(self):
+            w = QWidget(); l = QVBoxLayout(w); self.tabs.addTab(w, "Devices")
+            self.info = QLabel("Scanning..."); self.info.setTextInteractionFlags(Qt.TextSelectableByMouse); l.addWidget(self.info)
+            g = QGroupBox("Mouse (G502)"); gl = QGridLayout(g)
+            self.dpi = QSpinBox(); self.dpi.setRange(100, 25600); self.dpi.setSingleStep(50)
+            b = QPushButton("Set DPI"); b.clicked.connect(self.set_dpi)
+            self.rate = QComboBox(); b2 = QPushButton("Set polling"); b2.clicked.connect(self.set_rate)
+            gl.addWidget(QLabel("DPI"), 0, 0); gl.addWidget(self.dpi, 0, 1); gl.addWidget(b, 0, 2)
+            gl.addWidget(QLabel("Polling interval"), 1, 0); gl.addWidget(self.rate, 1, 1); gl.addWidget(b2, 1, 2)
+            l.addWidget(g)
+            r = QPushButton("Rescan devices"); r.clicked.connect(self.scan); l.addWidget(r); l.addStretch(1)
+        def show_status(self, st):
+            lines = []
+            for d in st:
+                bits = [d["name"]]
+                if "battery" in d and "estimated_percent" in d["battery"]: bits.append(f"battery ~{d['battery']['estimated_percent']}%")
+                if "dpi" in d and "current" in d["dpi"]: bits.append(f"{d['dpi']['current']} DPI")
+                if "report_rate" in d and "current_hz" in d["report_rate"]: bits.append(f"{d['report_rate']['current_hz']} Hz")
+                lines.append("  -  ".join(bits))
+                if "G502" in d["name"]:
+                    if "dpi" in d and "current" in d["dpi"]:
+                        rg = d["dpi"].get("range")
+                        if rg: self.dpi.setRange(rg["min"], rg["max"]); self.dpi.setSingleStep(rg["step"])
+                        self.dpi.setValue(d["dpi"]["current"])
+                    if "report_rate" in d and "supported_ms" in d["report_rate"]:
+                        self.rate.clear()
+                        for ms in d["report_rate"]["supported_ms"]: self.rate.addItem(f"{ms} ms ({round(1000/ms)} Hz)", ms)
+                        self.rate.setCurrentIndex(max(0, self.rate.findData(d["report_rate"]["current_ms"])))
+            self.info.setText("\n".join(lines) or "No devices found")
+        def set_dpi(self):
+            d = self.dev("G502"); val = self.dpi.value()
+            if d: self.run(f"Setting DPI {val}", lambda log: fx.set_dpi(d, val))
+        def set_rate(self):
+            d = self.dev("G502"); ms = self.rate.currentData()
+            if d and ms: self.run(f"Setting polling {ms} ms", lambda log: fx.set_report_rate(d, ms))
+
+        # ---- lighting ----
+        def _light_tab(self):
+            w = QWidget(); l = QVBoxLayout(w); self.tabs.addTab(w, "Lighting")
+            row = QHBoxLayout(); self.target = QComboBox(); self.target.addItems(["Keyboard + mouse", "Keyboard", "Mouse"])
+            self.swatch = QPushButton("Pick colour"); self.swatch.clicked.connect(self.pick); self._paint()
+            row.addWidget(QLabel("Apply to")); row.addWidget(self.target); row.addWidget(self.swatch); l.addLayout(row)
+            row = QHBoxLayout()
+            for text, fn in (("Apply colour", self.apply_color), ("Lights off", self.apply_off), ("Give keyboard back to its memory", self.release)):
+                b = QPushButton(text); b.clicked.connect(fn); row.addWidget(b)
+            l.addLayout(row); l.addStretch(1)
+        def _paint(self):
+            self.swatch.setStyleSheet(f"background:{self.color.name()}; color:{'black' if self.color.lightness() > 128 else 'white'}; padding:6px")
+            self.swatch.setText("Colour " + self.color.name())
+        def pick(self):
+            c = QColorDialog.getColor(self.color, self, "Colour")
+            if c.isValid(): self.color = c; self._paint()
+        def targets(self):
+            t = self.target.currentText()
+            return (t != "Mouse", t != "Keyboard")
+        def apply_color(self):
+            r, g, b = self.color.red(), self.color.green(), self.color.blue(); kb, ms = self.targets()
+            def work(log):
+                scene = {}
+                if kb: scene["keyboard"] = {"rgb": [r, g, b]}
+                if ms: scene["mouse"] = {"rgb": [r, g, b]}
+                sc.apply(scene, self.dev("G915"), self.dev("G502"), log)
+            self.run("Setting lights", work)
+        def apply_off(self):
+            kb, ms = self.targets()
+            def work(log):
+                scene = {}
+                if kb: scene["keyboard"] = {"off": True}
+                if ms: scene["mouse"] = {"off": True}
+                sc.apply(scene, self.dev("G915"), self.dev("G502"), log)
+            self.run("Lights off", work)
+        def release(self):
+            d = self.dev("G915")
+            if d: self.run("Releasing keyboard", lambda log: lt.release(d))
+
+        # ---- scenes ----
+        def _scenes_tab(self):
+            w = QWidget(); l = QVBoxLayout(w); self.tabs.addTab(w, "Scenes")
+            self.scenes = QListWidget(); l.addWidget(self.scenes, 1); self.reload_scenes()
+            row = QHBoxLayout(); b = QPushButton("Apply selected scene"); b.clicked.connect(self.apply_scene); row.addWidget(b)
+            self.sname = QLineEdit(); self.sname.setPlaceholderText("name for a new scene")
+            b2 = QPushButton("Save current colour as scene"); b2.clicked.connect(self.save_scene)
+            row.addWidget(self.sname); row.addWidget(b2); l.addLayout(row)
+        def reload_scenes(self):
+            self.scenes.clear(); self.scene_data = sc.list_scenes()
+            for n in self.scene_data: self.scenes.addItem(n)
+        def apply_scene(self):
+            it = self.scenes.currentItem()
+            if not it: return
+            s = self.scene_data[it.text()]
+            self.run(f"Applying scene {it.text()}", lambda log: sc.apply(s, self.dev("G915"), self.dev("G502"), log))
+        def save_scene(self):
+            n = self.sname.text().strip().replace(" ", "-")
+            if not n: return
+            rgb = [self.color.red(), self.color.green(), self.color.blue()]
+            sc.save_scene(n, {"keyboard": {"rgb": rgb}, "mouse": {"rgb": rgb}}); self.sname.clear(); self.reload_scenes()
+
+        # ---- headset ----
+        def _headset_tab(self):
+            w = QWidget(); l = QVBoxLayout(w); self.tabs.addTab(w, "Headset")
+            g = QGroupBox("Sidetone"); gl = QHBoxLayout(g)
+            self.side = QSlider(Qt.Horizontal); self.side.setRange(0, 100); self.side.setValue(0); self.sl = QLabel("0")
+            self.side.valueChanged.connect(lambda v: self.sl.setText(str(v))); self.side.sliderReleased.connect(self.send_side)
+            gl.addWidget(self.side, 1); gl.addWidget(self.sl); l.addWidget(g)
+            g = QGroupBox("Equaliser (dB)"); gl = QGridLayout(g); self.eqs = []
+            for i, hz in enumerate((80, 240, 750, 2200, 6600)):
+                s = QSlider(Qt.Vertical); s.setRange(-12, 12); s.setValue(0); s.setMinimumHeight(180)
+                lab = QLabel("0"); s.valueChanged.connect(lambda v, lab=lab: lab.setText(f"{v:+d}"))
+                s.sliderReleased.connect(self.maybe_send_eq)
+                gl.addWidget(lab, 0, i, Qt.AlignHCenter); gl.addWidget(s, 1, i, Qt.AlignHCenter); gl.addWidget(QLabel(f"{hz} Hz"), 2, i, Qt.AlignHCenter)
+                self.eqs.append(s)
+            l.addWidget(g)
+            row = QHBoxLayout()
+            for name in hs.eq_names():
+                b = QPushButton(name); b.clicked.connect(lambda _=False, n=name: self.preset(n)); row.addWidget(b)
+            self.auto = QCheckBox("Send when I let go of a slider"); self.auto.setChecked(True); row.addWidget(self.auto)
+            b = QPushButton("Send EQ"); b.clicked.connect(self.send_eq); row.addWidget(b); l.addLayout(row); l.addStretch(1)
+        def send_side(self):
+            v = self.side.value(); self.run(f"Sidetone {v}", lambda log: hs.set_sidetone(v, log))
+        def preset(self, name):
+            for s, g in zip(self.eqs, hs.parse_eq(name)): s.setValue(g)
+            self.send_eq()
+        def maybe_send_eq(self):
+            if self.auto.isChecked(): self.send_eq()
+        def send_eq(self):
+            g = " ".join(str(s.value()) for s in self.eqs); self.run(f"EQ {g}", lambda log: hs.set_eq(g, log))
+
+    app = QApplication.instance() or QApplication(sys.argv)
+    w = Win(); w.show()
+    return app.exec()
