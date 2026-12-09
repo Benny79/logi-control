@@ -117,15 +117,29 @@ def open_devices(progress=None):
                 dev.read_name()
                 say(f"    found: {dev.name}")
                 devices.append(dev)
-        if not any(d.ch is ch for d in devices):
-            # nothing answered: a sleeping device may need a few pokes (and a key press) to wake up
-            for attempt in range(1, 7):
-                say(f"  no device answered on {pid:04x}; waking attempt {attempt}/6 (press a key / move the mouse)")
-                ping = ch.request(1, 0x00, 1, timeout_ms=1500)
-                if ping is not None:
-                    dev = Device(ch, 1); dev.read_name()
-                    say(f"    found: {dev.name}")
-                    devices.append(dev)
-                    break
-                time.sleep(0.5)
+    # Devices connected by USB cable (e.g. a keyboard that is charging) talk directly, not through a receiver.
+    wired = {}
+    for d in hid.enumerate(LOGITECH, 0):
+        if d["product_id"] in RECEIVER_PIDS:
+            continue
+        if (d.get("usage_page"), d.get("usage")) in ((0xFF43, 0x0602), (0xFF00, 2)):
+            wired.setdefault(d["path"], d)
+    for path, d in wired.items():
+        try:
+            ch = Channel(path)
+        except OSError:
+            continue
+        ch.drain()
+        say(f"Checking USB device {d['product_id']:04x} ({d.get('product_string') or '?'})...")
+        ping = None
+        for _ in range(2):
+            ping = ch.request(0xFF, 0x00, 1, timeout_ms=800)
+            if ping is not None:
+                break
+        if ping is None:
+            ch.close(); continue
+        dev = Device(ch, 0xFF)
+        dev.read_name()
+        say(f"    found (USB cable): {dev.name}")
+        devices.append(dev); channels.append(ch)
     return devices, channels

@@ -67,7 +67,7 @@ def main(argv=None):
 
     def say(m):
         print(m, file=sys.stderr, flush=True)
-    say("Looking for devices (usually 10-30 seconds; sleeping devices take longer)...")
+    say("Looking for devices (usually 10-30 seconds)...")
     devices, channels = open_devices(say)
     say(f"Done scanning: {len(devices)} device(s). Reading values...")
     try:
