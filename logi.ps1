@@ -109,7 +109,7 @@ while ($true) {
     $extra = @($line -split '\s+' | Where-Object { $_ })
   }
   if ($sel.kind -eq 'b' -and $sel.v.Key -eq 'headset') {
-    Write-Host '  examples:  70 (sidetone) | sweep | eq flat | eq bass | eq fps | eq moba | eq gains 12 0 0 0 0      (Enter alone = back to menu)'
+    Write-Host '  examples:  70 (sidetone) | sweep | eq flat | eq bass | eq fps | eq moba | eq 3 0 0 0 4   (EQ numbers = dB for 80, 240, 750, 2200, 6600 Hz)   Enter alone = back'
     while ($true) {
       $lv = Read-Host 'Headset'
       if (-not $lv) { break }
