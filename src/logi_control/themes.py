@@ -1,0 +1,71 @@
+"""App themes for the logi-control window (Qt style sheets). 'System' = follow the desktop's own Qt/KDE theme."""
+import json, os
+
+_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "ui.json")
+
+THEMES = {
+    "System (follow KDE)": None,
+    "CachyOS Nord": dict(bg="#2e3440", panel="#3b4252", input="#434c5e", border="#4c566a", text="#eceff4", dim="#9aa5b8",
+                         accent="#88c0d0", accent_text="#2e3440"),
+    "Emerald": dict(bg="#0d1712", panel="#13241b", input="#1a3326", border="#24493a", text="#e6f4ec", dim="#8fb3a0",
+                    accent="#1fd17a", accent_text="#06140d"),
+    "Midnight": dict(bg="#14171f", panel="#1c2029", input="#252a36", border="#323847", text="#e8eaf0", dim="#8c93a6",
+                     accent="#4aa8ff", accent_text="#06121f"),
+}
+DEFAULT = "CachyOS Nord"
+
+
+def build_qss(p):
+    if not p:
+        return ""
+    return f"""
+QWidget {{ background:{p['bg']}; color:{p['text']}; }}
+QToolTip {{ background:{p['panel']}; color:{p['text']}; border:1px solid {p['border']}; }}
+QLabel {{ background:transparent; }}
+QTabWidget::pane {{ border:1px solid {p['border']}; background:{p['bg']}; top:-1px; }}
+QTabBar::tab {{ background:{p['panel']}; color:{p['dim']}; padding:7px 16px; border:1px solid {p['border']}; border-bottom:none;
+               border-top-left-radius:6px; border-top-right-radius:6px; margin-right:2px; }}
+QTabBar::tab:selected {{ background:{p['bg']}; color:{p['accent']}; border-bottom:2px solid {p['accent']}; }}
+QTabBar::tab:hover:!selected {{ color:{p['text']}; }}
+QPushButton {{ background:{p['input']}; color:{p['text']}; border:1px solid {p['border']}; border-radius:6px; padding:6px 12px; }}
+QPushButton:hover {{ border-color:{p['accent']}; }}
+QPushButton:pressed {{ background:{p['accent']}; color:{p['accent_text']}; }}
+QPushButton:disabled {{ color:{p['dim']}; }}
+QGroupBox {{ border:1px solid {p['border']}; border-radius:8px; margin-top:14px; padding-top:8px; }}
+QGroupBox::title {{ subcontrol-origin:margin; left:12px; padding:0 6px; color:{p['accent']}; background:{p['bg']}; }}
+QLineEdit, QSpinBox, QComboBox, QPlainTextEdit, QListWidget {{ background:{p['input']}; color:{p['text']};
+    border:1px solid {p['border']}; border-radius:5px; padding:4px; selection-background-color:{p['accent']}; selection-color:{p['accent_text']}; }}
+QLineEdit:focus, QSpinBox:focus, QComboBox:focus {{ border-color:{p['accent']}; }}
+QComboBox QAbstractItemView {{ background:{p['panel']}; color:{p['text']}; selection-background-color:{p['accent']}; selection-color:{p['accent_text']}; border:1px solid {p['border']}; }}
+QListWidget::item:selected {{ background:{p['accent']}; color:{p['accent_text']}; }}
+QProgressBar {{ background:{p['input']}; border:none; border-radius:5px; }}
+QProgressBar::chunk {{ background:{p['accent']}; border-radius:5px; }}
+QSlider::groove:horizontal {{ height:6px; background:{p['input']}; border-radius:3px; }}
+QSlider::sub-page:horizontal {{ background:{p['accent']}; border-radius:3px; }}
+QSlider::groove:vertical {{ width:6px; background:{p['input']}; border-radius:3px; }}
+QSlider::add-page:vertical {{ background:{p['accent']}; border-radius:3px; }}
+QSlider::handle {{ background:{p['text']}; border:2px solid {p['accent']}; width:14px; height:14px; margin:-5px; border-radius:8px; }}
+QCheckBox {{ spacing:8px; }}
+QCheckBox::indicator {{ width:16px; height:16px; border:1px solid {p['border']}; border-radius:4px; background:{p['input']}; }}
+QCheckBox::indicator:checked {{ background:{p['accent']}; border-color:{p['accent']}; }}
+QScrollBar:vertical {{ background:{p['bg']}; width:12px; }}
+QScrollBar::handle:vertical {{ background:{p['border']}; border-radius:5px; min-height:24px; }}
+QScrollBar::add-line, QScrollBar::sub-line {{ height:0; width:0; }}
+"""
+
+
+def load():
+    try:
+        with open(_PATH, encoding="utf-8") as f:
+            n = json.load(f).get("theme")
+        return n if n in THEMES else DEFAULT
+    except (OSError, ValueError):
+        return DEFAULT
+
+
+def save(name):
+    try:
+        with open(_PATH, "w", encoding="utf-8") as f:
+            json.dump({"theme": name}, f)
+    except OSError:
+        pass

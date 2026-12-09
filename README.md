@@ -75,5 +75,6 @@ After the first full scan the app remembers each device's slot and feature indic
 While open, the window re-reads battery, DPI and polling rate from the devices every 20 s (and right after each Set), so the numbers stay correct.
 The main window (`./run.sh gui`) has the tabs **Keyboard | Mouse | Headset | Scenes | Audio | Settings**. Keyboard and Mouse each hold their own lighting (and the mouse's DPI/polling); **Scenes** holds saved scenes plus the keyboard + mouse combos; **Settings** has the device list, Rescan devices and the refresh interval. It also has an **Update** button, and a tray icon (`./run.sh gui --tray` starts it hidden).
 The Keyboard tab's key preview shows the last colours sent from logi-control and follows changes made by the command line or scenes. When the keyboard is handed back to its own memory or an effect is running, the colours are unknown and the preview goes dark.
+**Settings > Appearance > Theme** switches the window between System (follows KDE), CachyOS Nord (default), Emerald and Midnight; the choice is saved in `ui.json`.
 The tray icon is a "G" in the keyboard's majority colour, based on the last lighting set through logi-control (saved in `state.json`; the keyboard cannot be asked for its colours).
 Only one window/tray app/service does the auto-switching at a time; the others just show status.

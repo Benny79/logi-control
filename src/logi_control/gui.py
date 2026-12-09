@@ -27,6 +27,7 @@ def main(start_in_tray=False):
     from .cli import status as read_status
     from .keyboard_layout import KEYS, NAME_OF
     from .hidpp import open_devices
+    from . import themes
     from .audio_gui import AudioPanel, UpdateBar, Tray, Work
 
     class Sig(QObject):
@@ -352,11 +353,17 @@ def main(start_in_tray=False):
             g = QGroupBox("Devices found"); gl = QVBoxLayout(g)
             self.info = QLabel("Scanning..."); self.info.setTextInteractionFlags(Qt.TextSelectableByMouse); gl.addWidget(self.info)
             r = QPushButton("Rescan devices"); r.clicked.connect(lambda: self.scan(full=True)); gl.addWidget(r); l.addWidget(g)
+            g = QGroupBox("Appearance"); gl = QHBoxLayout(g)
+            self.theme_box = QComboBox(); self.theme_box.addItems(list(themes.THEMES)); self.theme_box.setCurrentText(themes.load())
+            self.theme_box.currentTextChanged.connect(self.set_theme)
+            gl.addWidget(QLabel("Theme")); gl.addWidget(self.theme_box, 1); l.addWidget(g)
             g = QGroupBox("Refresh"); gl = QHBoxLayout(g)
             self.poll_sec = QSpinBox(); self.poll_sec.setRange(5, 600); self.poll_sec.setValue(POLL_MS // 1000); self.poll_sec.setSuffix(" s")
             self.poll_sec.valueChanged.connect(lambda v: self.poll_timer.start(v * 1000))
             gl.addWidget(QLabel("Re-read battery, DPI and polling rate every")); gl.addWidget(self.poll_sec); gl.addStretch(1); l.addWidget(g)
             l.addStretch(1)
+        def set_theme(self, name):
+            QApplication.instance().setStyleSheet(themes.build_qss(themes.THEMES.get(name))); themes.save(name)
         def show_status(self, st, quiet=False):
             lines = []; kb_line = "Keyboard: not found - tap a key, then Settings > Rescan devices"
             ms_line = "Mouse: not found - move it, then Settings > Rescan devices"
@@ -420,6 +427,7 @@ def main(start_in_tray=False):
 
     app = QApplication.instance() or QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
+    app.setStyleSheet(themes.build_qss(themes.THEMES.get(themes.load())))
     w = Win()
     if not (start_in_tray and w.tray.available):
         w.show()

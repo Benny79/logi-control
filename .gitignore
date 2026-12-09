@@ -6,3 +6,4 @@ logs/
 audio.json
 state.json
 devices.json
+ui.json
