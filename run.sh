@@ -6,6 +6,7 @@
 #   ./run.sh tool probe   run tools/probe.py
 #   ./run.sh install-udev one-time: let your user open Logitech devices without sudo
 #   ./run.sh install-shortcuts   add logi-control + Audio Switcher to the application menu
+#   ./run.sh native-qt    Arch/CachyOS: use the system PySide6 so the window follows your KDE theme (asks before sudo)
 cd "$(dirname "$(readlink -f "$0")")" || exit 1
 PY=".venv/bin/python"
 export PYTHONPATH="$PWD/src"
@@ -56,8 +57,34 @@ run_tool() {   # path [args]
   if [ "$(basename "$path" .py)" = probe ]; then "$PY" -I "$path" --out probe-output "$@"; else "$PY" "$path" "$@"; fi
 }
 
+native_qt() {   # make the venv use the distro's PySide6 (KDE-aware Qt) instead of the pip wheel's bundled Qt
+  local n=4 cfg=".venv/pyvenv.cfg"
+  [ -x "$PY" ] || update_all
+  echo "${C_CYAN}[1/$n] System PySide6 package${C_OFF}"
+  if pacman -Qi pyside6 >/dev/null 2>&1; then echo "      pyside6 already installed"
+  else
+    read -r -p "      Needs: sudo pacman -S --needed pyside6   Run it now? [y/N] " a
+    [[ "$a" =~ ^[Yy]$ ]] || { echo "      skipped - nothing changed"; return 1; }
+    sudo pacman -S --needed pyside6 || { echo "      pacman failed"; return 1; }
+  fi
+  echo "${C_CYAN}[2/$n] Letting the venv see system packages${C_OFF}"
+  sed -i 's/^include-system-site-packages *=.*/include-system-site-packages = true/' "$cfg" && echo "      $cfg updated"
+  echo "${C_CYAN}[3/$n] Removing the pip PySide6 copy from the venv (the 200 MB wheel with its own Qt)${C_OFF}"
+  "$PY" -m pip uninstall -y -q PySide6 PySide6_Essentials PySide6_Addons shiboken6 2>&1 | sed 's/^/      /'
+  echo "${C_CYAN}[4/$n] Checking${C_OFF}"
+  QT_QPA_PLATFORM=offscreen "$PY" - <<'PYEOF'
+import PySide6
+from PySide6.QtWidgets import QApplication
+app = QApplication([])
+print("      PySide6 from:", PySide6.__file__)
+print("      Qt style:", app.style().objectName(), "(breeze = KDE's own look)")
+PYEOF
+  echo "      Restart the app: pkill -f logi_control; ./run.sh gui --tray"
+}
+
 if [ $# -gt 0 ]; then
   case "$1" in
+    native-qt) native_qt; exit ;;
     update) update_all; exit ;;
     install-udev) install_udev; exit ;;
     install-shortcuts) "$PY" -m logi_control audio install-shortcuts; exit ;;

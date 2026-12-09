@@ -18,7 +18,7 @@ def _need_qt():
 def main(start_in_tray=False):
     _need_qt()
     from PySide6.QtCore import Qt, QObject, QRunnable, QThreadPool, Signal, QTimer
-    from PySide6.QtGui import QColor, QPainter, QPen, QFont
+    from PySide6.QtGui import QColor, QPainter, QPen, QFont, QPalette
     from PySide6.QtCore import QRectF
     from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QTabWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel,
                                    QPushButton, QSlider, QSpinBox, QComboBox, QColorDialog, QListWidget, QProgressBar,
@@ -107,6 +107,13 @@ def main(start_in_tray=False):
             self._polling = False
             self.poll_timer = QTimer(self); self.poll_timer.timeout.connect(self.poll); self.poll_timer.start(POLL_MS)
 
+        def paintEvent(self, e):
+            """System theme: keep the desktop's own widget style and just paint the window colour (with the chosen opacity) behind it."""
+            if getattr(self, "_native", False):
+                p = QPainter(self); c = QColor(self.palette().color(QPalette.Window)); c.setAlpha(round(self._opacity * 2.55))
+                p.setCompositionMode(QPainter.CompositionMode_Source); p.fillRect(self.rect(), c); p.end()
+            else:
+                super().paintEvent(e)
         def showEvent(self, e):
             super().showEvent(e)
             if not self._scanned:
@@ -381,8 +388,11 @@ def main(start_in_tray=False):
             """Theme colours + window transparency. The window is translucent from the start (switching that on a visible window
             makes it jump and leave ghost frames), so every theme paints its own background, including 'System'."""
             name = self.theme_box.currentText(); level = self.opacity.value(); themes.save_opacity(level); pct = themes.real_opacity(level)
-            pal = themes.THEMES.get(name) or self._system_palette()
-            qss = themes.build_qss(pal, pct)
+            pal = themes.THEMES.get(name)
+            self._native = pal is None; self._opacity = pct          # None = System: native widget style, no style sheet
+            qss = themes.build_qss(pal, pct) if pal else ""
+            self.centralWidget().setAttribute(Qt.WA_StyledBackground, not self._native)   # native: let our paintEvent show through
+            self.update()
             if qss != getattr(self, "_qss", None):
                 self._qss = qss; QApplication.instance().setStyleSheet(qss)
         def show_status(self, st, quiet=False):
