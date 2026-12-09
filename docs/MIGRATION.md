@@ -1,39 +1,26 @@
-# Before you format: Windows to CachyOS checklist
+# CachyOS migration checklist
 
-Do these in order. Do not format anything until every box is ticked.
+Updated Dec 2026. Replaces the old "before you format" Windows checklist (see git history). Inventory: `docs/migration-inventory.md`.
 
-## 1. Recovery keys (all drives are BitLocker encrypted)
-- [ ] Open account.microsoft.com/devices/recoverykey and save the keys for C:, E:, F:, G:, H: somewhere off this PC (phone photo + password manager).
-- Only needed if you want to read an old drive from Linux. If you wipe the drives you will not need them afterwards.
+## Where things went
+| Drive | Model | Now |
+|---|---|---|
+| `nvme0n1` | Samsung 970 EVO 1 TB | CachyOS (`/boot` vfat, btrfs root, Limine) |
+| `nvme1n1` | Samsung 990 EVO Plus 2 TB | old Windows C: + Steam library, to be wiped -> btrfs `Games-NVME` at `/mnt/Games-NVME` |
+| `sda` | SanDisk SSD PLUS 1 TB | old E:, to be wiped -> btrfs `E` at `/mnt/E` |
+| `sdb` | PNY CS900 120 GB | old F:, to be wiped -> btrfs `F` at `/mnt/F` |
 
-## 2. Push your code
-- [ ] `cd C:\Users\bboul\Documents\project-codex` then `git add -A`, `git commit -m "save"`, `git push`
-- [ ] `cd C:\Users\bboul\logi-control` then `git status` - commit and push any files in `scenes\`
-- [ ] RedClicker: the copy in Downloads has no remote; the backup script copies it, then compare with Benny79/redclicker.
+Wiping the 990 EVO removes Windows: League of Legends/Vanguard and WARDOGS will not be playable. No Windows backup (`Win-Backup`) was ever made.
 
-## 3. Run the backup to a USB drive
-```
-cd C:\Users\bboul\logi-control
-powershell -ExecutionPolicy Bypass -File tools\migrate_backup.ps1 -Target "X:\Win-Backup" -ScanOnly
-powershell -ExecutionPolicy Bypass -File tools\migrate_backup.ps1 -Target "X:\Win-Backup"
-```
-Replace `X:` with the USB drive letter. The first command only measures sizes; the second copies and verifies.
-Then send Claude the newest `logs\migrate-*.log` (quit the launcher first so it is written).
-
-## 4. Things the script cannot copy
-- [ ] DaVinci Resolve: File > Project Manager, right-click each project > Export Project (.drp). Save to the USB.
-- [ ] Browser: sign in to Chrome sync (bookmarks, passwords, extensions). Export passwords only if you do not use sync.
-- [ ] Steam: games are re-downloadable; Steam Cloud keeps most saves. Check Steam > Settings > Cloud is on.
-- [ ] Battle.net, Discord, WhatsApp: cloud accounts, nothing to copy.
-- [ ] Signed in on OneDrive/Google Drive: make sure nothing shows "pending upload" or a sync error. Anything only in OneDrive's cloud is safe.
-- [ ] Licenses/keys: DaVinci Resolve Studio dongle/key, any software keys stored in files or email.
-- [ ] Printer: note the models (Canon TS6400, LBP6230).
-
-## 5. Verify
-- [ ] Open the USB on another device or a few files in each folder and confirm they open.
-- [ ] Check the log says `identical` for every folder.
-- [ ] Optional: copy the USB contents to cloud storage as a second copy (one copy on one USB drive is not a backup).
-
-## 6. Then format
-- [ ] Install CachyOS (inventory suggests the empty E: drive first so Windows stays bootable until you are sure).
-- [ ] Restore: copy folders from the USB into your Linux home, `git clone` your repos, run logi-control `./run.sh install-udev`.
+## Steps
+- [x] CachyOS installed, NVIDIA driver, `gh`, repos cloned, logi-control working
+- [ ] Wipe and format old drives: `sudo tools/format_drives.sh` (log in `logs/format-drives-*.log`)
+- [ ] Remove the stale BIOS entry: `sudo efibootmgr -b 0000 -B` (Windows Boot Manager) after the wipe
+- [ ] Install apps: `tools/install_apps.sh` (log in `logs/install-apps-*.log`); then `sudo systemctl enable --now cups.service ipp-usb.service`
+- [ ] DaVinci Resolve: manual install from Blackmagic (free edition lacks AAC/H.264 decode; transcode clips with ffmpeg)
+- [ ] Cloud restore: `rclone config` for OneDrive (48 GB) and Google Drive, or the `onedrive` client
+- [ ] Steam: add `/mnt/Games-NVME/SteamLibrary` as a library; enable Proton (Steam > Settings > Compatibility)
+- [ ] Battle.net via Lutris
+- [ ] BIOS: enable XMP/DOCP (RAM ran at 2133 MHz)
+- [ ] Printers: Canon TS6400 via driverless IPP; LBP6230 needs the CAPT driver (AUR)
+- [ ] Mouse/keyboard extras if wanted: Piper, Solaar, OpenRGB
