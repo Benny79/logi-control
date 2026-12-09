@@ -41,3 +41,9 @@ def test_autoswitch_delays():
     assert a.feed("off", 20) is None
     assert a.feed("off", 24.1) == "off"
     assert a.feed("unknown", 30) is None
+
+def test_cue_settings(tmp_path):
+    f = tmp_path / "x.wav"; f.write_bytes(b"x")
+    assert au.resolve_cue("none", "headset") is None
+    assert au.resolve_cue(str(f), "speakers") == str(f)
+    assert au.resolve_cue("/no/such/file.wav", "speakers") is None

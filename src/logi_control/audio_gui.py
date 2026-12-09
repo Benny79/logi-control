@@ -184,7 +184,7 @@ def main(start_in_tray=False):
                 return target
             def done(t):
                 is_hs = self.hs is not None and t["name"] == self.hs["name"]
-                au.play_cue(self.cfg["headset_sound"] if is_hs else self.cfg["speaker_sound"])
+                au.play_cue(au.resolve_cue(self.cfg["headset_sound"] if is_hs else self.cfg["speaker_sound"], "headset" if is_hs else "speakers"))
                 self.tick()
             self.run_job(work, done)
 

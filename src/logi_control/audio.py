@@ -12,7 +12,7 @@ import json, os, re, shutil, subprocess, sys, time
 DEFAULTS = {
     "headset_match": "PRO_X_2|PRO X 2",       # alternatives separated by |, case-insensitive; matched on sink name or description
     "speaker_match": "",                      # empty = first sink that is not the headset
-    "headset_sound": "",                      # path to a sound file, empty = silent
+    "headset_sound": "",                      # sound file path; empty = built-in desktop sound, "none" = silent
     "speaker_sound": "",
     "auto_switch": True,
     "headset_on_delay": 2.0,
@@ -125,7 +125,27 @@ def query_power():
     return parse_power(r.stdout + "\n" + r.stderr)
 
 
+SOUND_DIRS = ("/usr/share/sounds/freedesktop/stereo", "/usr/share/sounds/ocean/stereo", "/usr/share/sounds/Oxygen/stereo")
+DEFAULT_CUES = {"headset": ("device-added.oga", "service-login.oga", "message.oga"),
+                "speakers": ("device-removed.oga", "service-logout.oga", "message-new-instant.oga")}
+
+
+def resolve_cue(setting, kind):
+    """setting: '' = a built-in desktop sound, 'none' = silent, otherwise a file path."""
+    if setting and setting.lower() == "none":
+        return None
+    if setting:
+        return setting if os.path.exists(setting) else None
+    for d in SOUND_DIRS:
+        for name in DEFAULT_CUES[kind]:
+            p = os.path.join(d, name)
+            if os.path.exists(p):
+                return p
+    return None
+
+
 def play_cue(path):
+    """Play a short sound on the current default output (called right after switching, so it comes out of the new device)."""
     if path and os.path.exists(path):
         player = shutil.which("pw-play") or shutil.which("paplay")
         if player:
@@ -148,7 +168,7 @@ def switch_to(target, hs, cfg, say=print):
     set_default_sink(target["name"])
     is_hs = hs is not None and target["name"] == hs["name"]
     say(f"Switched to {'headset' if is_hs else 'speakers'}: {target['description']}")
-    play_cue(cfg["headset_sound"] if is_hs else cfg["speaker_sound"])
+    play_cue(resolve_cue(cfg["headset_sound"] if is_hs else cfg["speaker_sound"], "headset" if is_hs else "speakers"))
 
 
 def toggle(cfg, say=print):
