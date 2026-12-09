@@ -38,6 +38,8 @@ def main(argv=None):
     p.add_argument("mode"); p.add_argument("values", nargs="*"); p.add_argument("--device", default="g915")
     p = sub.add_parser("headset", help="headset sidetone LEVEL(0-100)")
     p.add_argument("action"); p.add_argument("value", nargs="?", type=int); p.add_argument("--extra", default=None)
+    p = sub.add_parser("audio", help="audio output: status | toggle | watch (auto-switch with the headset) | config")
+    p.add_argument("action", nargs="?", default="status")
     sub.add_parser("gui", help="open the control window")
     p = sub.add_parser("scene", help="scene list | scene apply NAME")
     p.add_argument("action"); p.add_argument("name", nargs="?")
@@ -45,6 +47,20 @@ def main(argv=None):
     if args.cmd == "gui":
         from .gui import main as gui_main
         sys.exit(gui_main())
+    if args.cmd == "audio":
+        from . import audio as au
+        say2 = lambda m: print(m, file=sys.stderr, flush=True)
+        try:
+            if args.action == "config":
+                say2(f"Settings file: {au.save_default_config()}  (edit it, then run again)"); return
+            cfg = au.load_config()
+            if args.action == "status": au.status(cfg, say2)
+            elif args.action == "toggle": au.toggle(cfg, say2)
+            elif args.action == "watch": au.watch(cfg, say2)
+            else: sys.exit("usage: audio status | toggle | watch | config")
+        except KeyboardInterrupt: say2("\nStopped.")
+        except (RuntimeError, OSError, ValueError) as e: sys.exit(f"error (audio): {e}")
+        return
     if args.cmd == "headset":
         from . import headset as hs
         say2 = lambda m: print(m, file=sys.stderr, flush=True)

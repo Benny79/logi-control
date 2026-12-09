@@ -63,8 +63,8 @@ if [ $# -gt 0 ]; then
 fi
 
 [ -x "$PY" ] || update_all
-B_KEYS=(gui status dpi rate light headset scene)
-B_DESC=("Open the control window" "Battery, DPI, polling rate" "Mouse DPI" "Mouse polling rate" "Lighting (keyboard or mouse)" "Headset sidetone and EQ presets" "Apply a lighting scene to everything")
+B_KEYS=(gui status dpi rate light headset audio scene)
+B_DESC=("Open the control window" "Battery, DPI, polling rate" "Mouse DPI" "Mouse polling rate" "Lighting (keyboard or mouse)" "Headset sidetone and EQ presets" "Audio output: switch headset/speakers" "Apply a lighting scene to everything")
 show_dev=0
 while true; do
   declare -A KIND=() TARGET=()
@@ -109,6 +109,9 @@ while true; do
           else "$PY" -m logi_control headset sidetone "$lv"; fi
         done
         continue ;;
+      audio)
+        echo "  status | toggle | watch (auto-switch when the headset powers on/off, Ctrl+C stops) | config   Enter alone = back"
+        read -r -p "Audio (Enter = back to menu): " line; [ -z "$line" ] && continue; extra=($line) ;;
       scene)
         "$PY" -m logi_control scene list | sed 's/^/   /'
         read -r -p "Scene name (Enter = back to menu): " nm; [ -z "$nm" ] && continue; extra=(apply "$nm") ;;

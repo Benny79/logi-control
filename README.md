@@ -48,3 +48,20 @@ After installing the udev rule, unplug and replug the receivers (or the USB cabl
 Devices are found through hidraw: wireless ones via their receiver, and a keyboard on its charging
 cable directly over USB. Use `./run.sh gui` for the control window (installs PySide6 the first time).
 The `capture_*` tools need Logitech G HUB and only work on Windows.
+
+## Audio output switching (AudioToggle for Linux)
+
+Replaces the Windows AudioToggle app. Switches the default audio output between the headset and the speakers,
+follows the headset's power state, and lights G1 (green = headset, red = speakers) through logi-control itself.
+
+```
+cd ~/logi-control
+./run.sh audio status      # what it sees
+./run.sh audio toggle      # switch now
+./run.sh audio watch       # auto-switch when the headset powers on/off (Ctrl+C stops)
+./run.sh audio config      # writes audio.json with the settings to edit (device names, colours, delays)
+```
+
+Needs `pactl` (PipeWire-Pulse, default on CachyOS). Headset power detection uses the optional `headsetcontrol`
+package, the same tool the Windows app used; without it, `toggle` still works but `watch` cannot see power.
+Same hidraw udev rule as the rest (`./run.sh install-udev`).

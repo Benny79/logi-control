@@ -1,0 +1,237 @@
+"""AudioToggle for Linux: switch the default audio output between headset and speakers.
+
+Port of Benny79/audio-toggle (Windows). Same ideas, same settings names:
+  - find the headset and the speakers among the playback devices by part of their name
+  - switch automatically when the headset powers on/off (with on/off delays)
+  - light G1 on the keyboard: green = headset, red = speakers (through our own HID++ code, no G HUB / SDK)
+
+Uses PipeWire/PulseAudio through `pactl` (present on CachyOS) and, for headset power, the optional
+`headsetcontrol` CLI (the same tool the Windows app used).
+"""
+import json, os, re, shutil, subprocess, sys, time
+
+DEFAULTS = {
+    "headset_match": "PRO_X_2|PRO X 2",       # alternatives separated by |, case-insensitive; matched on sink name or description
+    "speaker_match": "",                      # empty = first sink that is not the headset
+    "headset_color": [0, 100, 0],             # percent R,G,B
+    "speaker_color": [100, 0, 0],
+    "other_color": [100, 50, 0],
+    "headset_sound": "",                      # path to a sound file, empty = silent
+    "speaker_sound": "",
+    "auto_switch": True,
+    "headset_on_delay": 2.0,
+    "headset_off_delay": 4.0,
+    "poll_seconds": 1.0,
+    "g1_key_id": 0xB4,                        # G1 on the G915 (guessed id, same as in keyboard_layout)
+}
+
+
+def config_path():
+    return os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "audio.json")
+
+
+def load_config(path=None):
+    path = path or config_path()
+    cfg = dict(DEFAULTS)
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            cfg.update(json.load(f))
+    return cfg
+
+
+def save_default_config(path=None):
+    path = path or config_path()
+    if not os.path.exists(path):
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(DEFAULTS, f, indent=2)
+    return path
+
+
+# ---- sinks (pactl) -----------------------------------------------------------------------------
+def _pactl(*args):
+    if not shutil.which("pactl"):
+        raise RuntimeError("pactl not found - install pipewire-pulse (CachyOS has it by default)")
+    r = subprocess.run(["pactl", *args], capture_output=True, text=True, timeout=5)
+    if r.returncode != 0:
+        raise RuntimeError(f"pactl {' '.join(args)} failed: {r.stderr.strip()}")
+    return r.stdout
+
+
+def list_sinks():
+    """[{name, description, state}] for every playback device (monitor sources are not sinks)."""
+    out = []
+    for s in json.loads(_pactl("--format=json", "list", "sinks")):
+        out.append({"name": s["name"], "description": s.get("description", ""), "state": s.get("state", "")})
+    return out
+
+
+def default_sink():
+    return _pactl("get-default-sink").strip()
+
+
+def set_default_sink(name):
+    _pactl("set-default-sink", name)
+    # move playing streams too, otherwise they stay on the old device
+    for line in _pactl("list", "short", "sink-inputs").splitlines():
+        sid = line.split("\t")[0]
+        if sid.strip():
+            try:
+                _pactl("move-sink-input", sid, name)
+            except RuntimeError:
+                pass
+
+
+def _matches(sink, pattern):
+    hay = (sink["name"] + " " + sink["description"]).lower()
+    return any(p.strip() and p.strip().lower() in hay for p in pattern.split("|"))
+
+
+def find_devices(sinks, cfg):
+    hs = next((s for s in sinks if _matches(s, cfg["headset_match"])), None)
+    if cfg["speaker_match"]:
+        sp = next((s for s in sinks if _matches(s, cfg["speaker_match"]) and s is not hs), None)
+    else:
+        sp = next((s for s in sinks if s is not hs), None)
+    return hs, sp
+
+
+def choose_target(current, hs, sp):
+    """Which sink a manual toggle should go to."""
+    if hs is not None and current == hs["name"]:
+        return sp or hs
+    return hs or sp
+
+
+# ---- headset power (headsetcontrol) ----------------------------------------------------------------
+def parse_power(text):
+    """Port of the Windows app's ParsePower. Returns (state, detail) with state in on/off/unknown."""
+    u = text.upper()
+    m = re.search(r"(\d{1,3})\s*%", text)
+    pct = m.group(1) + "%" if m else None
+    if "NO SUPPORTED" in u or "NO DEVICE" in u:
+        return "unknown", "headset not detected by headsetcontrol"
+    if "UNAVAILABLE" in u:
+        return "off", "off / out of range"
+    if "CHARGING" in u and "NOT CHARGING" not in u:
+        return "on", "on, charging" + (f" ({pct})" if pct else "")
+    if pct:
+        return "on", f"on, battery {pct}"
+    return "unknown", "unknown"
+
+
+def query_power():
+    exe = shutil.which("headsetcontrol")
+    if not exe:
+        return "unknown", "headsetcontrol not installed (sudo pacman -S headsetcontrol, or AUR)"
+    try:
+        r = subprocess.run([exe, "-b"], capture_output=True, text=True, timeout=4)
+    except subprocess.TimeoutExpired:
+        return "unknown", "no answer from headsetcontrol"
+    return parse_power(r.stdout + "\n" + r.stderr)
+
+
+# ---- G1 light -------------------------------------------------------------------------------------------
+def _pct(c):
+    return tuple(max(0, min(255, round(v * 255 / 100))) for v in c)
+
+
+def set_g1(color_pct, cfg, say=print):
+    """Colour G1 on the G915. Never fatal: a missing/sleeping keyboard just skips the light."""
+    try:
+        from . import lighting as lt
+        from .hidpp import open_devices
+        devs = open_devices()
+        kb = next((d for d in devs if "g915" in d.name.lower()), None)
+        if kb is None:
+            say("  G1 light: keyboard not found, skipped")
+            return False
+        lt.host_mode(kb)
+        lt.set_keys(kb, {cfg["g1_key_id"]: _pct(color_pct)})
+        return True
+    except Exception as e:  # noqa: BLE001
+        say(f"  G1 light: skipped ({e})")
+        return False
+
+
+def play_cue(path):
+    if path and os.path.exists(path):
+        player = shutil.which("pw-play") or shutil.which("paplay")
+        if player:
+            subprocess.Popen([player, path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+# ---- actions -------------------------------------------------------------------------------------------------
+def status(cfg, say=print):
+    sinks = list_sinks()
+    cur = default_sink()
+    hs, sp = find_devices(sinks, cfg)
+    say(f"Now:      {cur}")
+    say(f"Headset:  {hs['description'] if hs else 'NOT FOUND (headset_match=%r)' % cfg['headset_match']}")
+    say(f"Speakers: {sp['description'] if sp else 'NOT FOUND'}")
+    say(f"Power:    {query_power()[1]}")
+    return {"current": cur, "headset": hs, "speakers": sp}
+
+
+def switch_to(target, hs, cfg, say=print):
+    set_default_sink(target["name"])
+    is_hs = hs is not None and target["name"] == hs["name"]
+    say(f"Switched to {'headset' if is_hs else 'speakers'}: {target['description']}")
+    set_g1(cfg["headset_color"] if is_hs else cfg["speaker_color"], cfg, say)
+    play_cue(cfg["headset_sound"] if is_hs else cfg["speaker_sound"])
+
+
+def toggle(cfg, say=print):
+    sinks = list_sinks()
+    hs, sp = find_devices(sinks, cfg)
+    target = choose_target(default_sink(), hs, sp)
+    if target is None:
+        raise RuntimeError("no playback devices found")
+    switch_to(target, hs, cfg, say)
+
+
+class AutoSwitcher:
+    """Follow headset power: act only after a new state has held for the configured delay."""
+    def __init__(self, on_delay, off_delay):
+        self.on_delay, self.off_delay = on_delay, off_delay
+        self.confirmed = None      # last state we acted on
+        self.pending = None
+        self.since = 0.0
+
+    def feed(self, state, now):
+        """Returns 'on' / 'off' when an action is due, else None. 'unknown' never triggers."""
+        if state == "unknown":
+            self.pending = None
+            return None
+        if state == self.confirmed:
+            self.pending = None
+            return None
+        if state != self.pending:
+            self.pending, self.since = state, now
+            return None
+        need = self.on_delay if state == "on" else self.off_delay
+        if now - self.since >= need:
+            self.confirmed, self.pending = state, None
+            return state
+        return None
+
+
+def watch(cfg, say=print, stop=lambda: False):
+    say("Watching headset power. Ctrl+C to stop.")
+    auto = AutoSwitcher(cfg["headset_on_delay"], cfg["headset_off_delay"])
+    spin = "|/-\\"
+    i = 0
+    while not stop():
+        state, detail = query_power()
+        i += 1
+        sys.stderr.write(f"\r  [{spin[i % 4]}] headset: {detail:<48}")
+        sys.stderr.flush()
+        act = auto.feed(state, time.monotonic()) if cfg["auto_switch"] else None
+        if act:
+            sys.stderr.write("\n")
+            hs, sp = find_devices(list_sinks(), cfg)
+            target = hs if act == "on" else sp
+            if target is None:
+                say(f"  headset {act}, but no matching device to switch to")
+            else:
+                switch_to(target, hs, cfg, say)
+        time.sleep(cfg["poll_seconds"])

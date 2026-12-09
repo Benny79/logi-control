@@ -3,3 +3,4 @@ __pycache__/
 probe-output/
 *.zip
 logs/
+audio.json
