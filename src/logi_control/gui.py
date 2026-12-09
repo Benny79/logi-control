@@ -2,6 +2,9 @@
 import subprocess, sys, traceback
 
 
+POLL_MS = 20000      # how often the open window re-reads the devices (ms)
+
+
 def _need_qt():
     try:
         import PySide6  # noqa: F401
@@ -97,6 +100,8 @@ def main(start_in_tray=False):
             self.upbar = UpdateBar(self.awork, ["gui"], before_restart=lambda: setattr(self.tray, "quitting", True)); v.addWidget(self.upbar)
             self.tray = Tray(self, self.audio, "logi-control", style="g")
             self._scanned = False           # device scan waits until the window is first shown (tray start stays quiet)
+            self._polling = False
+            self.poll_timer = QTimer(self); self.poll_timer.timeout.connect(self.poll); self.poll_timer.start(POLL_MS)
 
         def showEvent(self, e):
             super().showEvent(e)
@@ -141,6 +146,23 @@ def main(start_in_tray=False):
                 return read_status(devs)
             self.run("Scanning devices (10-30 s)", work, self.show_status)
 
+        def poll(self):
+            """Quietly re-read battery / DPI / polling rate so the window never shows stale numbers."""
+            if self._polling or self.busy or not self.devices or not self.isVisible():
+                return
+            self._polling = True
+            j = Job(lambda log: read_status(self.devices)); self.jobs.append(j)
+            def fin():
+                self._polling = False
+                if j in self.jobs: self.jobs.remove(j)
+            def ok(st):
+                fin(); self.show_status(st, quiet=True)
+            j.s.done.connect(ok); j.s.failed.connect(lambda m: fin())     # failures stay silent; next poll retries
+            self.pool.start(j)
+        def refresh_now(self):
+            """Read back from the devices (used after a Set so the box shows what the device really has)."""
+            self._polling = False; self.poll()
+
         # ---- devices ----
         def _devices_tab(self):
             w = QWidget(); l = QVBoxLayout(w); self.tabs.addTab(w, "Devices")
@@ -153,7 +175,7 @@ def main(start_in_tray=False):
             gl.addWidget(QLabel("Polling interval"), 1, 0); gl.addWidget(self.rate, 1, 1); gl.addWidget(b2, 1, 2)
             l.addWidget(g)
             r = QPushButton("Rescan devices"); r.clicked.connect(self.scan); l.addWidget(r); l.addStretch(1)
-        def show_status(self, st):
+        def show_status(self, st, quiet=False):
             lines = []
             for d in st:
                 bits = [d["name"]]
@@ -165,11 +187,15 @@ def main(start_in_tray=False):
                     if "dpi" in d and "current" in d["dpi"]:
                         rg = d["dpi"].get("range")
                         if rg: self.dpi.setRange(rg["min"], rg["max"]); self.dpi.setSingleStep(rg["step"])
-                        self.dpi.setValue(d["dpi"]["current"])
+                        if not (quiet and self.dpi.hasFocus()):          # don't fight the user while they type
+                            self.dpi.setValue(d["dpi"]["current"])
                     if "report_rate" in d and "supported_ms" in d["report_rate"]:
-                        self.rate.clear()
-                        for ms in d["report_rate"]["supported_ms"]: self.rate.addItem(f"{ms} ms ({round(1000/ms)} Hz)", ms)
-                        self.rate.setCurrentIndex(max(0, self.rate.findData(d["report_rate"]["current_ms"])))
+                        if not (quiet and (self.rate.hasFocus() or self.rate.view().isVisible())):
+                            sup = d["report_rate"]["supported_ms"]
+                            if [self.rate.itemData(i) for i in range(self.rate.count())] != sup:
+                                self.rate.clear()
+                                for ms in sup: self.rate.addItem(f"{ms} ms ({round(1000/ms)} Hz)", ms)
+                            self.rate.setCurrentIndex(max(0, self.rate.findData(d["report_rate"]["current_ms"])))
             missing = [n for n in ("G502", "G915") if not any(n in d["name"] for d in st)]
             if missing:
                 lines.append("")
@@ -177,10 +203,10 @@ def main(start_in_tray=False):
             self.info.setText("\n".join(lines) or "No devices found - wake the keyboard and mouse, then click Rescan devices.")
         def set_dpi(self):
             d = self.dev("G502"); val = self.dpi.value()
-            if d: self.run(f"Setting DPI {val}", lambda log: fx.set_dpi(d, val))
+            if d: self.run(f"Setting DPI {val}", lambda log: fx.set_dpi(d, val), lambda _r: self.refresh_now())
         def set_rate(self):
             d = self.dev("G502"); ms = self.rate.currentData()
-            if d and ms: self.run(f"Setting polling {ms} ms", lambda log: fx.set_report_rate(d, ms))
+            if d and ms: self.run(f"Setting polling {ms} ms", lambda log: fx.set_report_rate(d, ms), lambda _r: self.refresh_now())
 
         # ---- lighting ----
         def _light_tab(self):
