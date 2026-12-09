@@ -78,7 +78,10 @@ def main():
         def scan(self):
             def work(log):
                 log("Tip: tap a key on the keyboard and move the mouse now - sleeping devices don't answer.")
-                devs, _ch = open_devices(log)
+                for c in getattr(self, "channels", []):
+                    try: c.close()
+                    except Exception: pass
+                devs, self.channels = open_devices(log)
                 self.devices = devs
                 return read_status(devs)
             self.run("Scanning devices (10-30 s)", work, self.show_status)

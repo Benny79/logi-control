@@ -117,4 +117,15 @@ def open_devices(progress=None):
                 dev.read_name()
                 say(f"    found: {dev.name}")
                 devices.append(dev)
+        if not any(d.ch is ch for d in devices):
+            # nothing answered: a sleeping device may need a few pokes (and a key press) to wake up
+            for attempt in range(1, 7):
+                say(f"  no device answered on {pid:04x}; waking attempt {attempt}/6 (press a key / move the mouse)")
+                ping = ch.request(1, 0x00, 1, timeout_ms=1500)
+                if ping is not None:
+                    dev = Device(ch, 1); dev.read_name()
+                    say(f"    found: {dev.name}")
+                    devices.append(dev)
+                    break
+                time.sleep(0.5)
     return devices, channels
