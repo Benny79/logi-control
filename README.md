@@ -56,6 +56,8 @@ and follows the headset's power state.
 
 ```
 cd ~/logi-control
+./run.sh audio gui         # window + tray icon (close = hide to tray); does the auto-switching itself
+./run.sh audio install-autostart   # start the tray app at every login
 ./run.sh audio status      # what it sees
 ./run.sh audio toggle      # switch now
 ./run.sh audio watch       # auto-switch when the headset powers on/off (Ctrl+C stops)

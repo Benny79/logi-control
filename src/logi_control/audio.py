@@ -249,3 +249,45 @@ def remove_service(say=print):
         os.remove(path)
     subprocess.run(["systemctl", "--user", "daemon-reload"])
     say("Removed the audio auto-switch service.")
+
+
+def save_config(cfg, path=None):
+    """Write only settings that differ from the defaults' keys we know; keeps unknown keys."""
+    path = path or config_path()
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump({k: cfg[k] for k in cfg}, f, indent=2)
+
+
+def autostart_path():
+    return os.path.expanduser("~/.config/autostart/logi-audio.desktop")
+
+
+def install_autostart(say=print):
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    say("[1/2] [#.] writing the autostart entry")
+    os.makedirs(os.path.dirname(autostart_path()), exist_ok=True)
+    with open(autostart_path(), "w", encoding="utf-8") as f:
+        f.write(f"""[Desktop Entry]
+Type=Application
+Name=Audio Switcher
+Comment=logi-control: headset / speakers auto-switch
+Path={root}
+Exec=env PYTHONPATH={root}/src {root}/.venv/bin/python -m logi_control audio gui --tray
+Terminal=false
+X-GNOME-Autostart-enabled=true
+""")
+    say("[2/2] [##] done - it starts in the tray at your next login (turn the background service off first: ./run.sh audio remove-service)")
+
+
+def remove_autostart(say=print):
+    if os.path.exists(autostart_path()):
+        os.remove(autostart_path())
+    say("Removed the tray autostart entry.")
+
+
+def service_active():
+    try:
+        r = subprocess.run(["systemctl", "--user", "is-active", "logi-audio.service"], capture_output=True, text=True, timeout=3)
+        return r.stdout.strip() == "active"
+    except Exception:  # noqa: BLE001
+        return False

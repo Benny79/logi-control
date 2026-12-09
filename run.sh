@@ -110,7 +110,7 @@ while true; do
         done
         continue ;;
       audio)
-        echo "  status | toggle | watch (auto-switch when the headset powers on/off, Ctrl+C stops) | config   Enter alone = back"
+        echo "  gui (window + tray) | status | toggle | watch (Ctrl+C stops) | config | install-autostart   Enter alone = back"
         read -r -p "Audio (Enter = back to menu): " line; [ -z "$line" ] && continue; extra=($line) ;;
       scene)
         "$PY" -m logi_control scene list | sed 's/^/   /'
