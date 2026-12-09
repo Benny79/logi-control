@@ -37,7 +37,7 @@ def main(argv=None):
     p = sub.add_parser("light", help="G915 lighting: solid R G B | off | cycle [speed_ms] | key KEY R G B")
     p.add_argument("mode"); p.add_argument("values", nargs="*"); p.add_argument("--device", default="g915")
     p = sub.add_parser("headset", help="headset sidetone LEVEL(0-100)")
-    p.add_argument("action"); p.add_argument("value", nargs="?", type=int); p.add_argument("--extra", default=None)
+    p.add_argument("action"); p.add_argument("value", nargs="*"); p.add_argument("--extra", default=None)
     p = sub.add_parser("audio", help="audio output: status | toggle | watch (auto-switch with the headset) | config")
     p.add_argument("action", nargs="?", default="status")
     sub.add_parser("gui", help="open the control window")
@@ -69,13 +69,13 @@ def main(argv=None):
             except (RuntimeError, OSError) as e: sys.exit(f"error (headset): {e}")
             say2("Sweep done. Tell Claude which levels you could hear."); return
         if args.action == "eq":
-            nm = args.extra
+            nm = args.extra or (" ".join(args.value) if args.value else None)
             if nm in (None, "list"): print("\n".join(hs.eq_names())); return
             try: hs.set_eq(nm, say2)
             except (RuntimeError, ValueError, OSError) as e: sys.exit(f"error (headset): {e}")
             say2("Done."); return
-        if args.action != "sidetone" or args.value is None: sys.exit("usage: headset sidetone LEVEL | headset sweep")
-        try: hs.set_sidetone(args.value, say2)
+        if args.action != "sidetone" or len(args.value) != 1 or not args.value[0].isdigit(): sys.exit("usage: headset sidetone LEVEL | headset sweep | headset eq NAME|5 numbers")
+        try: hs.set_sidetone(int(args.value[0]), say2)
         except (RuntimeError, ValueError, OSError) as e: sys.exit(f"error (headset): {e}")
         print("Done.", file=sys.stderr); return
     if args.cmd == "scene" and args.action == "list":
