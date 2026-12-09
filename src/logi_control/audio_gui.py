@@ -59,6 +59,7 @@ def main(start_in_tray=False):
             self.pool = QThreadPool(); self.pool.setMaxThreadCount(2)
             self.jobs = []                       # keep references so signals are not garbage collected
             self.busy = False
+            self.updating = False
             self.auto = au.AutoSwitcher(self.cfg["headset_on_delay"], self.cfg["headset_off_delay"])
             self.hs = self.sp = None
             self.current = ""
@@ -81,6 +82,11 @@ def main(start_in_tray=False):
                 sb.valueChanged.connect(self.on_delays)
             row.addWidget(QLabel("On after")); row.addWidget(self.on_d); row.addWidget(QLabel("Off after")); row.addWidget(self.off_d)
             lay.addLayout(row)
+            vrow = QHBoxLayout()
+            self.ver = QLabel("Version ..."); self.ver.setObjectName("dim")
+            self.upd = QPushButton("Check for updates"); self.upd.clicked.connect(self.on_update_click)
+            vrow.addWidget(self.ver); vrow.addStretch(1); vrow.addWidget(self.upd); lay.addLayout(vrow)
+            self.behind = 0
             self.note = QLabel(""); self.note.setObjectName("dim"); self.note.setWordWrap(True); lay.addWidget(self.note)
             if au.service_active():
                 self.note.setText("The background service is also running. Turn it off so only one watcher switches: ./run.sh audio remove-service")
@@ -102,6 +108,10 @@ def main(start_in_tray=False):
                 self.menu = menu; self.tray.setContextMenu(menu)
                 self.tray.activated.connect(lambda r: self.toggle_window() if r == QSystemTrayIcon.Trigger else None)
                 self.tray.show()
+            self.utimer = QTimer(self); self.utimer.timeout.connect(self.check_update); self.utimer.start(30 * 60 * 1000)
+            QTimer.singleShot(3000, self.check_update)
+            try: self.ver.setText("Version " + au.current_version())
+            except Exception: pass
             self.timer = QTimer(self); self.timer.timeout.connect(self.tick)
             self.timer.start(int(max(0.5, self.cfg["poll_seconds"]) * 1000))
             self.tick()
@@ -129,6 +139,38 @@ def main(start_in_tray=False):
             self.cfg["headset_on_delay"], self.cfg["headset_off_delay"] = self.on_d.value(), self.off_d.value()
             self.auto.on_delay, self.auto.off_delay = self.on_d.value(), self.off_d.value()
             au.save_config(self.cfg)
+
+        # ---- updates ----
+        def check_update(self):
+            if self.updating: return
+            def work(): return au.updates_behind()
+            def done(n):
+                self.behind = n
+                self.upd.setText("Update (%d new)" % n if n else "Up to date - check again")
+                self.upd.setStyleSheet("background:#2a8a4a" if n else "")
+                if n and self.tray: self.tray.setToolTip("Audio Switcher: update available")
+            self.run_job(work, done)
+
+        def on_update_click(self):
+            if self.updating: return
+            if not self.behind:
+                self.upd.setText("Checking..."); self.check_update(); return
+            self.updating = True; self.upd.setEnabled(False); self.upd.setText("Updating...")
+            def work(): return au.apply_update(lambda m: None)
+            def done(v):
+                self.ver.setText("Version " + v); self.upd.setText("Restarting...")
+                QTimer.singleShot(600, self.restart)
+            def fail(msg):
+                self.updating = False; self.upd.setEnabled(True); self.upd.setText("Update failed - retry")
+                self.note.setText(msg.splitlines()[0])
+            j = Job(work); self.jobs.append(j)
+            j.s.done.connect(done); j.s.failed.connect(fail); self.pool.start(j)
+
+        def restart(self):
+            import os
+            self.quitting = True
+            if self.tray: self.tray.hide()
+            os.execv(sys.executable, [sys.executable, "-m", "logi_control", "audio", "gui"])
 
         # ---- work ----
         def run_job(self, fn, done):

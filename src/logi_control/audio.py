@@ -311,3 +311,36 @@ def service_active():
         return r.stdout.strip() == "active"
     except Exception:  # noqa: BLE001
         return False
+
+
+# ---- self-update (git) -------------------------------------------------------------------------------
+def repo_root():
+    return os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+def _git(*args, timeout=60):
+    r = subprocess.run(["git", "-C", repo_root(), *args], capture_output=True, text=True, timeout=timeout)
+    if r.returncode != 0:
+        raise RuntimeError((r.stderr or r.stdout).strip().splitlines()[-1] if (r.stderr or r.stdout).strip() else "git failed")
+    return r.stdout.strip()
+
+
+def current_version():
+    return _git("rev-parse", "--short", "HEAD")
+
+
+def updates_behind():
+    """Fetch and count commits on the remote that we do not have yet."""
+    _git("fetch", "-q")
+    return int(_git("rev-list", "--count", "HEAD..@{u}"))
+
+
+def apply_update(say=print):
+    """Pull the new code and refresh dependencies. Returns the new short commit."""
+    say("[1/2] pulling the latest code")
+    _git("pull", "--ff-only", timeout=120)
+    say("[2/2] refreshing dependencies")
+    req = os.path.join(repo_root(), "requirements.txt")
+    if os.path.exists(req):
+        subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--upgrade", "-r", req], capture_output=True, timeout=300)
+    return current_version()
