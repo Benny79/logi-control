@@ -73,6 +73,7 @@ if ($args.Count -gt 0) {
 
 if (-not (Test-Path $py)) { Update-All }
 $showDev = $false
+$restart = $false
 while ($true) {
   $tools = @(Get-Tools)
   Write-Host "`n=== logi-control ===" -ForegroundColor Cyan
@@ -88,7 +89,12 @@ while ($true) {
   Write-Host '  u) update   d) developer tools   q) quit' -ForegroundColor DarkGray
   $c = (Read-Host 'Choose').Trim().ToLower()
   if ($c -eq 'q') { break }
-  if ($c -eq 'u') { Update-All; continue }
+  if ($c -eq 'u') {
+    $before = (git rev-parse HEAD)
+    Update-All
+    if ((git rev-parse HEAD) -ne $before) { Write-Host 'New version installed, restarting the menu...' -ForegroundColor Green; $restart = $true; break }
+    continue
+  }
   if ($c -eq 'd') { $showDev = -not $showDev; continue }
   if (-not $map.ContainsKey($c)) { continue }
   $extra = @()
@@ -119,3 +125,4 @@ while ($true) {
   try { Stop-Transcript | Out-Null } catch {}
   Copy-Item $logFile (Join-Path $logDir 'latest.log') -Force -ErrorAction SilentlyContinue
 }
+if ($restart) { & $PSCommandPath }
