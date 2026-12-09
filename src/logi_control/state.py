@@ -66,3 +66,25 @@ def keyboard_majority(total_keys=None):
     cnt[base] += max(0, total_keys - sum(cnt.values()))
     best = max(cnt.items(), key=lambda kv: (kv[1], kv[0] == base))
     return best[0]
+
+
+def keyboard_forget():
+    """Colours are unknown again (keyboard handed back to its own memory, or an animated effect started)."""
+    d = _load()
+    if "keyboard" in d:
+        del d["keyboard"]
+        _save(d)
+
+
+def keyboard_colors(all_ids):
+    """What each key is showing, {id: (r,g,b)}, from the last colours we sent. None if unknown.
+    Keys showing black are left out (the preview draws those dark)."""
+    kb = _load().get("keyboard")
+    if not kb:
+        return None
+    base = tuple(kb.get("base", [0, 0, 0]))
+    out = {int(k): tuple(v) for k, v in kb.get("keys", {}).items()}
+    if base != (0, 0, 0):
+        for i in all_ids:
+            out.setdefault(i, base)
+    return {i: c for i, c in out.items() if c != (0, 0, 0)}

@@ -26,6 +26,13 @@ def key_id(name):
         return int(n)
     raise ValueError(f"unknown key {name!r} (use A-Z, 0-9, or a raw id number)")
 
+def _forget():
+    try:
+        from . import state
+        state.keyboard_forget()
+    except Exception:  # noqa: BLE001
+        pass
+
 def _remember(**kw):
     try:
         from . import state
@@ -43,6 +50,7 @@ def off_effect(dev):
         dev.call(F_RGB_EFFECTS, 1, bytes([c, 0] + [0] * 9 + [1]))
 
 def cycle_effect(dev, speed_ms=5000, brightness=100):
+    _forget()
     if not 1 <= brightness <= 100:
         raise ValueError("brightness is 1-100")
     p = speed_ms.to_bytes(2, "big")
@@ -76,6 +84,7 @@ def host_mode(dev):
 def release(dev):
     """Hand control back to the keyboard's built-in memory."""
     dev.call(F_ONBOARD, 1, bytes([1]))
+    _forget()
     return get_mode(dev)
 
 
@@ -120,6 +129,7 @@ def hsv(h, s=1.0, v=1.0):
 def cycle(dev, speed_ms=5000, seconds=10, progress=None):
     """Software color cycle: whole keyboard hue rotates once per speed_ms for the given seconds."""
     import time
+    _forget()
     t0 = time.time()
     while True:
         el = time.time() - t0

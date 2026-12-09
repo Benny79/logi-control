@@ -210,6 +210,20 @@ def main(start_in_tray=False):
             row.addWidget(self.kb_name); row.addWidget(b); gl.addLayout(row)
             l.addWidget(g, 1)
             self.kb_timer = QTimer(self); self.kb_timer.setSingleShot(True); self.kb_timer.timeout.connect(self.kb_send)
+            self.kb_note = QLabel(); self.kb_note.setStyleSheet("color:#9aa"); self.kb_note.setWordWrap(True); self.kb_note.setMinimumWidth(100)
+            l.addWidget(self.kb_note)
+            from . import state; self.state = state; self._kb_seen = None
+            self.sync_preview(force=True)
+            self.sync_timer = QTimer(self); self.sync_timer.timeout.connect(self.sync_preview); self.sync_timer.start(1500)
+        def sync_preview(self, force=False):
+            """Show what the keyboard is displaying. The keyboard cannot be read back, so this is the last colours logi-control sent."""
+            t = self.state.mtime()
+            if not force and t == self._kb_seen: return
+            self._kb_seen = t
+            cols = self.state.keyboard_colors([k[1] for k in KEYS])
+            self.kb.colors = cols or {}; self.kb.update()
+            self.kb_note.setText("Preview = the last colours sent from logi-control." if cols is not None else
+                                 "Colours unknown (keyboard is on its own memory/effect, or nothing was sent from logi-control yet) - preview shows dark keys.")
         def kb_selection(self):
             names = [NAME_OF[i] for i in sorted(self.kb.selected)]
             if len(names) > 12: txt = f"{len(names)} keys ({', '.join(names[:12])}, ...)"
