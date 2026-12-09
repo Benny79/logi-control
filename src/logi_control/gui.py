@@ -40,7 +40,7 @@ def main():
             super().__init__()
             self.setWindowTitle("logi-control"); self.resize(760, 640)
             self.pool = QThreadPool(); self.pool.setMaxThreadCount(1)   # one device operation at a time
-            self.devices = []; self.busy = 0; self.color = QColor(0, 120, 255)
+            self.devices = []; self.jobs = []; self.busy = 0; self.color = QColor(0, 120, 255)
             root = QWidget(); v = QVBoxLayout(root); self.setCentralWidget(root)
             self.tabs = QTabWidget(); v.addWidget(self.tabs, 1)
             self.log = QPlainTextEdit(); self.log.setReadOnly(True); self.log.setMaximumHeight(110); v.addWidget(self.log)
@@ -54,10 +54,11 @@ def main():
         def run(self, label, fn, then=None):
             self.busy += 1; self.bar.setRange(0, 0); self.status.setText(label + "...")
             self.say(label + "...")
-            j = Job(fn)
+            j = Job(fn); self.jobs.append(j)      # keep a reference so its signals aren't garbage-collected
             j.s.log.connect(self.say)
             def fin():
                 self.busy -= 1
+                if j in self.jobs: self.jobs.remove(j)
                 if not self.busy: self.bar.setRange(0, 1); self.bar.setValue(1)
             def ok(r):
                 fin(); self.status.setText(label + ": done"); self.say(label + ": done")
