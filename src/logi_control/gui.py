@@ -65,7 +65,14 @@ def main():
             def bad(m):
                 fin(); self.status.setText(label + ": FAILED"); self.say(label + ": FAILED - " + m)
             j.s.done.connect(ok); j.s.failed.connect(bad); self.pool.start(j)
-        def say(self, m): self.log.appendPlainText(m)
+        def say(self, m):
+            self.log.appendPlainText(m)
+            try:
+                import os, time
+                d = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "logs"); os.makedirs(d, exist_ok=True)
+                with open(os.path.join(d, "gui.log"), "a", encoding="utf-8") as f: f.write(time.strftime("%H:%M:%S ") + m + "\n")
+            except OSError:
+                pass
         def dev(self, needle): return next((d for d in self.devices if needle in d.name), None)
 
         def scan(self):
