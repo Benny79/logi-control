@@ -22,7 +22,7 @@ def main(start_in_tray=False):
     from PySide6.QtCore import QRectF
     from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QTabWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel,
                                    QPushButton, QSlider, QSpinBox, QComboBox, QColorDialog, QListWidget, QProgressBar,
-                                   QPlainTextEdit, QGroupBox, QCheckBox, QLineEdit, QMessageBox)
+                                   QPlainTextEdit, QGroupBox, QCheckBox, QLineEdit, QMessageBox, QInputDialog, QListWidgetItem)
     from . import features as fx, lighting as lt, scenes as sc, headset as hs
     from .cli import status as read_status
     from .keyboard_layout import KEYS, NAME_OF
@@ -87,16 +87,17 @@ def main(start_in_tray=False):
             super().__init__()
             self.setWindowTitle("logi-control"); self.resize(960, 780)
             self.pool = QThreadPool(); self.pool.setMaxThreadCount(1)   # one device operation at a time
-            self.devices = []; self.jobs = []; self.busy = 0; self.color = QColor(0, 120, 255)
+            self.devices = []; self.jobs = []; self.busy = 0; self.color = QColor(0, 120, 255); self.mcolor = QColor(0, 120, 255); self.bcolor = QColor(0, 120, 255)
             root = QWidget(); v = QVBoxLayout(root); self.setCentralWidget(root)
             self.tabs = QTabWidget(); v.addWidget(self.tabs, 1)
             self.log = QPlainTextEdit(); self.log.setReadOnly(True); self.log.setMaximumHeight(110); v.addWidget(self.log)
             row = QHBoxLayout(); self.status = QLabel("Starting..."); self.bar = QProgressBar(); self.bar.setMaximumHeight(14)
             self.bar.setRange(0, 1); self.bar.setValue(0); self.bar.setTextVisible(False)
             row.addWidget(self.status, 1); row.addWidget(self.bar, 1); v.addLayout(row)
-            self._devices_tab(); self._light_tab(); self._scenes_tab(); self._headset_tab()
+            self._keyboard_tab(); self._mouse_tab(); self._headset_tab(); self._scenes_tab()
             # audio switcher tab (its watcher keeps running while the window is hidden in the tray)
             self.awork = Work(); self.audio = AudioPanel(self.awork); self.tabs.addTab(self.audio, "Audio")
+            self._settings_tab()
             self.upbar = UpdateBar(self.awork, ["gui"], before_restart=lambda: setattr(self.tray, "quitting", True)); v.addWidget(self.upbar)
             self.tray = Tray(self, self.audio, "logi-control", style="g")
             self._scanned = False           # device scan waits until the window is first shown (tray start stays quiet)
@@ -165,62 +166,30 @@ def main(start_in_tray=False):
             """Read back from the devices (used after a Set so the box shows what the device really has)."""
             self._polling = False; self.poll()
 
-        # ---- devices ----
-        def _devices_tab(self):
-            w = QWidget(); l = QVBoxLayout(w); self.tabs.addTab(w, "Devices")
-            self.info = QLabel("Scanning..."); self.info.setTextInteractionFlags(Qt.TextSelectableByMouse); l.addWidget(self.info)
-            g = QGroupBox("Mouse (G502)"); gl = QGridLayout(g)
-            self.dpi = QSpinBox(); self.dpi.setRange(100, 25600); self.dpi.setSingleStep(50)
-            b = QPushButton("Set DPI"); b.clicked.connect(self.set_dpi)
-            self.rate = QComboBox(); b2 = QPushButton("Set polling"); b2.clicked.connect(self.set_rate)
-            gl.addWidget(QLabel("DPI"), 0, 0); gl.addWidget(self.dpi, 0, 1); gl.addWidget(b, 0, 2)
-            gl.addWidget(QLabel("Polling interval"), 1, 0); gl.addWidget(self.rate, 1, 1); gl.addWidget(b2, 1, 2)
-            l.addWidget(g)
-            r = QPushButton("Rescan devices"); r.clicked.connect(lambda: self.scan(full=True)); l.addWidget(r); l.addStretch(1)
-        def show_status(self, st, quiet=False):
-            lines = []
-            for d in st:
-                bits = [d["name"]]
-                if "battery" in d and "estimated_percent" in d["battery"]: bits.append(f"battery ~{d['battery']['estimated_percent']}%")
-                if "dpi" in d and "current" in d["dpi"]: bits.append(f"{d['dpi']['current']} DPI")
-                if "report_rate" in d and "current_hz" in d["report_rate"]: bits.append(f"{d['report_rate']['current_hz']} Hz")
-                lines.append("  -  ".join(bits))
-                if "G502" in d["name"]:
-                    if "dpi" in d and "current" in d["dpi"]:
-                        rg = d["dpi"].get("range")
-                        if rg: self.dpi.setRange(rg["min"], rg["max"]); self.dpi.setSingleStep(rg["step"])
-                        if not (quiet and self.dpi.hasFocus()):          # don't fight the user while they type
-                            self.dpi.setValue(d["dpi"]["current"])
-                    if "report_rate" in d and "supported_ms" in d["report_rate"]:
-                        if not (quiet and (self.rate.hasFocus() or self.rate.view().isVisible())):
-                            sup = d["report_rate"]["supported_ms"]
-                            if [self.rate.itemData(i) for i in range(self.rate.count())] != sup:
-                                self.rate.clear()
-                                for ms in sup: self.rate.addItem(f"{ms} ms ({round(1000/ms)} Hz)", ms)
-                            self.rate.setCurrentIndex(max(0, self.rate.findData(d["report_rate"]["current_ms"])))
-            missing = [n for n in ("G502", "G915") if not any(n in d["name"] for d in st)]
-            if missing:
-                lines.append("")
-                lines.append("NOT FOUND: " + ", ".join(missing) + "  -> tap a key / move the mouse to wake it, then click Rescan devices.")
-            self.info.setText("\n".join(lines) or "No devices found - wake the keyboard and mouse, then click Rescan devices.")
-        def set_dpi(self):
-            d = self.dev("G502"); val = self.dpi.value()
-            if d: self.run(f"Setting DPI {val}", lambda log: fx.set_dpi(d, val), lambda _r: self.refresh_now())
-        def set_rate(self):
-            d = self.dev("G502"); ms = self.rate.currentData()
-            if d and ms: self.run(f"Setting polling {ms} ms", lambda log: fx.set_report_rate(d, ms), lambda _r: self.refresh_now())
+        # ---- colour pickers (one colour per device, plus one for the combo scenes) ----
+        def _swatch(self, attr):
+            b = QPushButton(); b.clicked.connect(lambda: self._pick(attr, b)); self._paint(attr, b); return b
+        def _paint(self, attr, b):
+            c = getattr(self, attr)
+            b.setStyleSheet(f"background:{c.name()}; color:{'black' if c.lightness() > 128 else 'white'}; padding:6px")
+            b.setText("Colour " + c.name())
+        def _pick(self, attr, b):
+            c = QColorDialog.getColor(getattr(self, attr), self, "Colour")
+            if c.isValid(): setattr(self, attr, c); self._paint(attr, b)
+        def rgb(self): return (self.color.red(), self.color.green(), self.color.blue())
+        @staticmethod
+        def _rgb(c): return [c.red(), c.green(), c.blue()]
 
-        # ---- lighting ----
-        def _light_tab(self):
-            w = QWidget(); l = QVBoxLayout(w); self.tabs.addTab(w, "Lighting")
-            row = QHBoxLayout(); self.target = QComboBox(); self.target.addItems(["Keyboard + mouse", "Keyboard", "Mouse"])
-            self.swatch = QPushButton("Pick colour"); self.swatch.clicked.connect(self.pick); self._paint()
-            row.addWidget(QLabel("Apply to")); row.addWidget(self.target); row.addWidget(self.swatch); l.addLayout(row)
+        # ---- keyboard tab ----
+        def _keyboard_tab(self):
+            w = QWidget(); l = QVBoxLayout(w); self.tabs.addTab(w, "Keyboard")
+            self.kb_info = QLabel("Keyboard: scanning..."); l.addWidget(self.kb_info)
+            row = QHBoxLayout(); self.swatch = self._swatch("color"); row.addWidget(QLabel("Colour")); row.addWidget(self.swatch, 1); l.addLayout(row)
             row = QHBoxLayout()
             for text, fn in (("Apply colour", self.apply_color), ("Lights off", self.apply_off), ("Give keyboard back to its memory", self.release)):
                 b = QPushButton(text); b.clicked.connect(fn); row.addWidget(b)
             l.addLayout(row)
-            g = QGroupBox("Per-key colours (keyboard)"); gl = QVBoxLayout(g)
+            g = QGroupBox("Per-key colours"); gl = QVBoxLayout(g)
             self.kb = KeyboardWidget(); gl.addWidget(self.kb, 1)
             self.kb.changed.connect(self.kb_selection); self.kb.clicked.connect(self.kb_clicked)
             self.kb_label = QLabel("Click a key (Ctrl+click adds, drag selects several). Keys you haven't coloured stay dark.")
@@ -241,7 +210,6 @@ def main(start_in_tray=False):
             row.addWidget(self.kb_name); row.addWidget(b); gl.addLayout(row)
             l.addWidget(g, 1)
             self.kb_timer = QTimer(self); self.kb_timer.setSingleShot(True); self.kb_timer.timeout.connect(self.kb_send)
-        def rgb(self): return (self.color.red(), self.color.green(), self.color.blue())
         def kb_selection(self):
             names = [NAME_OF[i] for i in sorted(self.kb.selected)]
             if len(names) > 12: txt = f"{len(names)} keys ({', '.join(names[:12])}, ...)"
@@ -265,7 +233,7 @@ def main(start_in_tray=False):
             cols = dict(colors) if isinstance(colors, dict) else dict(self.kb.colors)
             def work(log):
                 d = self.dev("G915")
-                if d is None: raise RuntimeError("keyboard not found (rescan on the Devices tab)")
+                if d is None: raise RuntimeError("keyboard not found (Settings tab > Rescan devices)")
                 lt.host_mode(d); lt.set_frame(d, cols)
             self.run("Sending keyboard colours", work)
         def kb_test(self):
@@ -275,56 +243,136 @@ def main(start_in_tray=False):
             if not n: return
             sc.save_scene(n, {"keyboard": {"keys": {str(k): list(v) for k, v in self.kb.colors.items()}, "base": [0, 0, 0]}})
             self.kb_name.clear(); self.reload_scenes(); self.say(f"Saved scene {n}")
-        def _paint(self):
-            self.swatch.setStyleSheet(f"background:{self.color.name()}; color:{'black' if self.color.lightness() > 128 else 'white'}; padding:6px")
-            self.swatch.setText("Colour " + self.color.name())
-        def pick(self):
-            c = QColorDialog.getColor(self.color, self, "Colour")
-            if c.isValid(): self.color = c; self._paint()
-        def targets(self):
-            t = self.target.currentText()
-            return (t != "Mouse", t != "Keyboard")
         def apply_color(self):
-            r, g, b = self.color.red(), self.color.green(), self.color.blue(); kb, ms = self.targets()
-            def work(log):
-                scene = {}
-                if kb: scene["keyboard"] = {"rgb": [r, g, b]}
-                if ms: scene["mouse"] = {"rgb": [r, g, b]}
-                sc.apply(scene, self.dev("G915"), self.dev("G502"), log)
-            self.run("Setting lights", work)
+            rgb = self._rgb(self.color)
+            self.run("Setting keyboard colour", lambda log: sc.apply({"keyboard": {"rgb": rgb}}, self.dev("G915"), None, log))
         def apply_off(self):
-            kb, ms = self.targets()
-            def work(log):
-                scene = {}
-                if kb: scene["keyboard"] = {"off": True}
-                if ms: scene["mouse"] = {"off": True}
-                sc.apply(scene, self.dev("G915"), self.dev("G502"), log)
-            self.run("Lights off", work)
+            self.run("Keyboard lights off", lambda log: sc.apply({"keyboard": {"off": True}}, self.dev("G915"), None, log))
         def release(self):
             d = self.dev("G915")
             if d: self.run("Releasing keyboard", lambda log: lt.release(d))
 
-        # ---- scenes ----
+        # ---- mouse tab ----
+        def _mouse_tab(self):
+            w = QWidget(); l = QVBoxLayout(w); self.tabs.addTab(w, "Mouse")
+            self.ms_info = QLabel("Mouse: scanning..."); l.addWidget(self.ms_info)
+            g = QGroupBox("Sensor"); gl = QGridLayout(g)
+            self.dpi = QSpinBox(); self.dpi.setRange(100, 25600); self.dpi.setSingleStep(50)
+            b = QPushButton("Set DPI"); b.clicked.connect(self.set_dpi)
+            self.rate = QComboBox(); b2 = QPushButton("Set polling"); b2.clicked.connect(self.set_rate)
+            gl.addWidget(QLabel("DPI"), 0, 0); gl.addWidget(self.dpi, 0, 1); gl.addWidget(b, 0, 2)
+            gl.addWidget(QLabel("Polling interval"), 1, 0); gl.addWidget(self.rate, 1, 1); gl.addWidget(b2, 1, 2)
+            l.addWidget(g)
+            g = QGroupBox("Lighting"); gl = QHBoxLayout(g)
+            self.mswatch = self._swatch("mcolor"); gl.addWidget(self.mswatch, 1)
+            for text, fn in (("Apply colour", self.apply_mouse_color), ("Lights off", self.apply_mouse_off), ("Save mouse as scene", self.mouse_save)):
+                bb = QPushButton(text); bb.clicked.connect(fn); gl.addWidget(bb)
+            l.addWidget(g); l.addStretch(1)
+        def set_dpi(self):
+            d = self.dev("G502"); val = self.dpi.value()
+            if d: self.run(f"Setting DPI {val}", lambda log: fx.set_dpi(d, val), lambda _r: self.refresh_now())
+        def set_rate(self):
+            d = self.dev("G502"); ms = self.rate.currentData()
+            if d and ms: self.run(f"Setting polling {ms} ms", lambda log: fx.set_report_rate(d, ms), lambda _r: self.refresh_now())
+        def apply_mouse_color(self):
+            rgb = self._rgb(self.mcolor)
+            self.run("Setting mouse colour", lambda log: sc.apply({"mouse": {"rgb": rgb}}, None, self.dev("G502"), log))
+        def apply_mouse_off(self):
+            self.run("Mouse lights off", lambda log: sc.apply({"mouse": {"off": True}}, None, self.dev("G502"), log))
+        def mouse_save(self):
+            n, ok = QInputDialog.getText(self, "Save mouse as scene", "Scene name:")
+            n = n.strip().replace(" ", "-")
+            if ok and n:
+                sc.save_scene(n, {"mouse": {"rgb": self._rgb(self.mcolor)}}); self.reload_scenes(); self.say(f"Saved scene {n}")
+
+        # ---- scenes tab: saved scenes plus the settings that only make sense for both devices together ----
         def _scenes_tab(self):
             w = QWidget(); l = QVBoxLayout(w); self.tabs.addTab(w, "Scenes")
             self.scenes = QListWidget(); l.addWidget(self.scenes, 1); self.reload_scenes()
             row = QHBoxLayout(); b = QPushButton("Apply selected scene"); b.clicked.connect(self.apply_scene); row.addWidget(b)
+            b = QPushButton("Delete selected scene"); b.clicked.connect(self.delete_scene); row.addWidget(b); l.addLayout(row)
+            g = QGroupBox("Keyboard + mouse together"); gl = QHBoxLayout(g)
+            self.bswatch = self._swatch("bcolor"); gl.addWidget(self.bswatch, 1)
+            for text, fn in (("Apply to both", self.apply_both), ("Both lights off", self.off_both)):
+                bb = QPushButton(text); bb.clicked.connect(fn); gl.addWidget(bb)
             self.sname = QLineEdit(); self.sname.setPlaceholderText("name for a new scene")
-            b2 = QPushButton("Save current colour as scene"); b2.clicked.connect(self.save_scene)
-            row.addWidget(self.sname); row.addWidget(b2); l.addLayout(row)
+            b2 = QPushButton("Save as scene (both)"); b2.clicked.connect(self.save_scene)
+            gl.addWidget(self.sname); gl.addWidget(b2); l.addWidget(g)
         def reload_scenes(self):
             self.scenes.clear(); self.scene_data = sc.list_scenes()
-            for n in self.scene_data: self.scenes.addItem(n)
-        def apply_scene(self):
+            for n, d in self.scene_data.items():
+                tags = " + ".join(k for k in ("keyboard", "mouse") if k in d) or "empty"
+                it = QListWidgetItem(f"{n}    [{tags}]"); it.setData(Qt.UserRole, n); self.scenes.addItem(it)
+        def _scene_name(self):
             it = self.scenes.currentItem()
-            if not it: return
-            s = self.scene_data[it.text()]
-            self.run(f"Applying scene {it.text()}", lambda log: sc.apply(s, self.dev("G915"), self.dev("G502"), log))
+            return it.data(Qt.UserRole) if it else None
+        def apply_scene(self):
+            n = self._scene_name()
+            if not n: return
+            s = self.scene_data[n]
+            self.run(f"Applying scene {n}", lambda log: sc.apply(s, self.dev("G915"), self.dev("G502"), log))
+        def delete_scene(self):
+            n = self._scene_name()
+            if not n: return
+            if QMessageBox.question(self, "Delete scene", f"Delete scene '{n}'?") == QMessageBox.Yes:
+                try:
+                    import os
+                    os.remove(os.path.join(sc.DIR, n + ".json"))
+                except OSError as e:
+                    self.say(f"Could not delete {n}: {e}")
+                self.reload_scenes()
+        def apply_both(self):
+            rgb = self._rgb(self.bcolor)
+            self.run("Setting both lights", lambda log: sc.apply({"keyboard": {"rgb": rgb}, "mouse": {"rgb": rgb}}, self.dev("G915"), self.dev("G502"), log))
+        def off_both(self):
+            self.run("Both lights off", lambda log: sc.apply({"keyboard": {"off": True}, "mouse": {"off": True}}, self.dev("G915"), self.dev("G502"), log))
         def save_scene(self):
             n = self.sname.text().strip().replace(" ", "-")
             if not n: return
-            rgb = [self.color.red(), self.color.green(), self.color.blue()]
+            rgb = self._rgb(self.bcolor)
             sc.save_scene(n, {"keyboard": {"rgb": rgb}, "mouse": {"rgb": rgb}}); self.sname.clear(); self.reload_scenes()
+
+        # ---- settings tab: device list, rescan, refresh interval ----
+        def _settings_tab(self):
+            w = QWidget(); l = QVBoxLayout(w); self.tabs.addTab(w, "Settings")
+            g = QGroupBox("Devices found"); gl = QVBoxLayout(g)
+            self.info = QLabel("Scanning..."); self.info.setTextInteractionFlags(Qt.TextSelectableByMouse); gl.addWidget(self.info)
+            r = QPushButton("Rescan devices"); r.clicked.connect(lambda: self.scan(full=True)); gl.addWidget(r); l.addWidget(g)
+            g = QGroupBox("Refresh"); gl = QHBoxLayout(g)
+            self.poll_sec = QSpinBox(); self.poll_sec.setRange(5, 600); self.poll_sec.setValue(POLL_MS // 1000); self.poll_sec.setSuffix(" s")
+            self.poll_sec.valueChanged.connect(lambda v: self.poll_timer.start(v * 1000))
+            gl.addWidget(QLabel("Re-read battery, DPI and polling rate every")); gl.addWidget(self.poll_sec); gl.addStretch(1); l.addWidget(g)
+            l.addStretch(1)
+        def show_status(self, st, quiet=False):
+            lines = []; kb_line = "Keyboard: not found - tap a key, then Settings > Rescan devices"
+            ms_line = "Mouse: not found - move it, then Settings > Rescan devices"
+            for d in st:
+                bits = [d["name"]]
+                if "battery" in d and "estimated_percent" in d["battery"]: bits.append(f"battery ~{d['battery']['estimated_percent']}%")
+                if "dpi" in d and "current" in d["dpi"]: bits.append(f"{d['dpi']['current']} DPI")
+                if "report_rate" in d and "current_hz" in d["report_rate"]: bits.append(f"{d['report_rate']['current_hz']} Hz")
+                line = "  -  ".join(bits); lines.append(line)
+                if "G915" in d["name"]: kb_line = line
+                if "G502" in d["name"]:
+                    ms_line = line
+                    if "dpi" in d and "current" in d["dpi"]:
+                        rg = d["dpi"].get("range")
+                        if rg: self.dpi.setRange(rg["min"], rg["max"]); self.dpi.setSingleStep(rg["step"])
+                        if not (quiet and self.dpi.hasFocus()):          # don't fight the user while they type
+                            self.dpi.setValue(d["dpi"]["current"])
+                    if "report_rate" in d and "supported_ms" in d["report_rate"]:
+                        if not (quiet and (self.rate.hasFocus() or self.rate.view().isVisible())):
+                            sup = d["report_rate"]["supported_ms"]
+                            if [self.rate.itemData(i) for i in range(self.rate.count())] != sup:
+                                self.rate.clear()
+                                for ms in sup: self.rate.addItem(f"{ms} ms ({round(1000/ms)} Hz)", ms)
+                            self.rate.setCurrentIndex(max(0, self.rate.findData(d["report_rate"]["current_ms"])))
+            self.kb_info.setText(kb_line); self.ms_info.setText(ms_line)
+            missing = [n for n in ("G502", "G915") if not any(n in d["name"] for d in st)]
+            if missing:
+                lines.append("")
+                lines.append("NOT FOUND: " + ", ".join(missing) + "  -> tap a key / move the mouse to wake it, then click Rescan devices.")
+            self.info.setText("\n".join(lines) or "No devices found - wake the keyboard and mouse, then click Rescan devices.")
 
         # ---- headset ----
         def _headset_tab(self):
