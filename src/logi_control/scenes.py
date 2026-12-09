@@ -25,7 +25,10 @@ def apply(scene, keyboard, mouse, say=print):
         try:
             if label == "keyboard":
                 lt.host_mode(dev)
-                lt.off(dev) if cfg.get("off") else lt.solid(dev, *cfg["rgb"])
+                if cfg.get("keys"):
+                    lt.set_frame(dev, {int(k): tuple(v) for k, v in cfg["keys"].items()}, tuple(cfg.get("base", (0, 0, 0))))
+                else:
+                    lt.off(dev) if cfg.get("off") else lt.solid(dev, *cfg["rgb"])
             else:
                 lt.mouse_off(dev) if cfg.get("off") else lt.mouse_solid(dev, *cfg["rgb"])
             say(f"[{i}/{len(steps)}] {label}: OK")

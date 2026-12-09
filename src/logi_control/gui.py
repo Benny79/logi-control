@@ -15,12 +15,14 @@ def _need_qt():
 def main():
     _need_qt()
     from PySide6.QtCore import Qt, QObject, QRunnable, QThreadPool, Signal, QTimer
-    from PySide6.QtGui import QColor
+    from PySide6.QtGui import QColor, QPainter, QPen, QFont
+    from PySide6.QtCore import QRectF
     from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QTabWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel,
                                    QPushButton, QSlider, QSpinBox, QComboBox, QColorDialog, QListWidget, QProgressBar,
                                    QPlainTextEdit, QGroupBox, QCheckBox, QLineEdit, QMessageBox)
     from . import features as fx, lighting as lt, scenes as sc, headset as hs
     from .cli import status as read_status
+    from .keyboard_layout import KEYS, NAME_OF
     from .hidpp import open_devices
 
     class Sig(QObject):
@@ -35,10 +37,51 @@ def main():
                 self.s.failed.emit(f"{e}")
                 self.s.log.emit(traceback.format_exc(limit=2))
 
+
+    class KeyboardWidget(QWidget):
+        """Clickable picture of the G915. colors = {key_id: (r,g,b)}, selected = set of key ids."""
+        changed = Signal()
+        clicked = Signal(int)
+        BOUNDS = (-1.9, -1.3, 22.7, 6.6)
+        def __init__(self):
+            super().__init__(); self.colors = {}; self.selected = set(); self.setMinimumSize(720, 250); self.setMouseTracking(False)
+        def _scale(self):
+            x0, y0, x1, y1 = self.BOUNDS
+            u = min((self.width() - 8) / (x1 - x0), (self.height() - 8) / (y1 - y0))
+            return u, 4 - x0 * u, 4 - y0 * u
+        def _rect(self, k):
+            _n, _i, x, y, w, h = k; u, ox, oy = self._scale(); g = 0.06
+            return QRectF(ox + (x + g) * u, oy + (y + g) * u, (w - 2 * g) * u, (h - 2 * g) * u)
+        def paintEvent(self, _e):
+            p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); u, _ox, _oy = self._scale()
+            f = QFont(); f.setPixelSize(max(7, int(u * 0.28))); p.setFont(f)
+            for k in KEYS:
+                r = self._rect(k); rgb = self.colors.get(k[1]); sel = k[1] in self.selected
+                col = QColor(*rgb) if rgb else QColor(45, 45, 50)
+                p.setBrush(col); p.setPen(QPen(QColor(255, 215, 0) if sel else QColor(110, 110, 120), 3 if sel else 1))
+                p.drawRoundedRect(r, 4, 4)
+                p.setPen(QColor("black") if col.lightness() > 128 else QColor("white"))
+                p.drawText(r, Qt.AlignCenter, k[0])
+        def _hit(self, pos):
+            for k in KEYS:
+                if self._rect(k).contains(pos): return k[1]
+            return None
+        def mousePressEvent(self, e):
+            kid = self._hit(e.position())
+            if kid is None: return
+            if e.modifiers() & Qt.ControlModifier: self.selected ^= {kid}
+            else: self.selected = {kid}
+            self.update(); self.changed.emit(); self.clicked.emit(kid)
+        def mouseMoveEvent(self, e):
+            if e.buttons() & Qt.LeftButton:
+                kid = self._hit(e.position())
+                if kid is not None and kid not in self.selected:
+                    self.selected.add(kid); self.update(); self.changed.emit(); self.clicked.emit(kid)
+
     class Win(QMainWindow):
         def __init__(self):
             super().__init__()
-            self.setWindowTitle("logi-control"); self.resize(760, 640)
+            self.setWindowTitle("logi-control"); self.resize(960, 780)
             self.pool = QThreadPool(); self.pool.setMaxThreadCount(1)   # one device operation at a time
             self.devices = []; self.jobs = []; self.busy = 0; self.color = QColor(0, 120, 255)
             root = QWidget(); v = QVBoxLayout(root); self.setCentralWidget(root)
@@ -137,7 +180,59 @@ def main():
             row = QHBoxLayout()
             for text, fn in (("Apply colour", self.apply_color), ("Lights off", self.apply_off), ("Give keyboard back to its memory", self.release)):
                 b = QPushButton(text); b.clicked.connect(fn); row.addWidget(b)
-            l.addLayout(row); l.addStretch(1)
+            l.addLayout(row)
+            g = QGroupBox("Per-key colours (keyboard)"); gl = QVBoxLayout(g)
+            self.kb = KeyboardWidget(); gl.addWidget(self.kb, 1)
+            self.kb.changed.connect(self.kb_selection); self.kb.clicked.connect(self.kb_clicked)
+            self.kb_label = QLabel("Click a key (Ctrl+click adds, drag selects several). Keys you haven't coloured stay dark.")
+            gl.addWidget(self.kb_label)
+            row = QHBoxLayout()
+            self.paint_on_click = QCheckBox("Click paints with the colour"); self.paint_on_click.setChecked(True)
+            self.live = QCheckBox("Send to keyboard as I go"); self.live.setChecked(True)
+            row.addWidget(self.paint_on_click); row.addWidget(self.live); row.addStretch(1); gl.addLayout(row)
+            row = QHBoxLayout()
+            for text, fn in (("Paint selected", self.kb_paint), ("Clear selected", self.kb_clear), ("Select all", self.kb_all),
+                             ("Select none", self.kb_none), ("Fill all with colour", self.kb_fill), ("Light only selected", self.kb_test),
+                             ("Send to keyboard", self.kb_send)):
+                b = QPushButton(text); b.clicked.connect(fn); row.addWidget(b)
+            gl.addLayout(row)
+            row = QHBoxLayout(); self.kb_name = QLineEdit(); self.kb_name.setPlaceholderText("scene name")
+            b = QPushButton("Save keyboard as scene"); b.clicked.connect(self.kb_save)
+            row.addWidget(self.kb_name); row.addWidget(b); gl.addLayout(row)
+            l.addWidget(g, 1)
+            self.kb_timer = QTimer(self); self.kb_timer.setSingleShot(True); self.kb_timer.timeout.connect(self.kb_send)
+        def rgb(self): return (self.color.red(), self.color.green(), self.color.blue())
+        def kb_selection(self):
+            names = [NAME_OF[i] for i in sorted(self.kb.selected)]
+            self.kb_label.setText("Selected: " + (", ".join(names) if names else "none") + "   (Ctrl+click adds, drag selects several)")
+        def kb_clicked(self, kid):
+            if self.paint_on_click.isChecked(): self.kb.colors[kid] = self.rgb(); self.kb.update(); self.kb_live()
+        def kb_live(self):
+            if self.live.isChecked(): self.kb_timer.start(250)
+        def kb_paint(self):
+            for k in self.kb.selected: self.kb.colors[k] = self.rgb()
+            self.kb.update(); self.kb_live()
+        def kb_clear(self):
+            for k in self.kb.selected: self.kb.colors.pop(k, None)
+            self.kb.update(); self.kb_live()
+        def kb_all(self): self.kb.selected = {k[1] for k in KEYS}; self.kb.update(); self.kb_selection()
+        def kb_none(self): self.kb.selected = set(); self.kb.update(); self.kb_selection()
+        def kb_fill(self):
+            self.kb.colors = {k[1]: self.rgb() for k in KEYS}; self.kb.update(); self.kb_live()
+        def kb_send(self, colors=None):
+            cols = dict(colors) if isinstance(colors, dict) else dict(self.kb.colors)
+            def work(log):
+                d = self.dev("G915")
+                if d is None: raise RuntimeError("keyboard not found (rescan on the Devices tab)")
+                lt.host_mode(d); lt.set_frame(d, cols)
+            self.run("Sending keyboard colours", work)
+        def kb_test(self):
+            self.kb_send({k: (255, 255, 255) for k in self.kb.selected})
+        def kb_save(self):
+            n = self.kb_name.text().strip().replace(" ", "-")
+            if not n: return
+            sc.save_scene(n, {"keyboard": {"keys": {str(k): list(v) for k, v in self.kb.colors.items()}, "base": [0, 0, 0]}})
+            self.kb_name.clear(); self.reload_scenes(); self.say(f"Saved scene {n}")
         def _paint(self):
             self.swatch.setStyleSheet(f"background:{self.color.name()}; color:{'black' if self.color.lightness() > 128 else 'white'}; padding:6px")
             self.swatch.setText("Colour " + self.color.name())

@@ -83,6 +83,19 @@ def fill(dev, r, g, b, commit=True):
     if commit:
         dev.call(F_PER_KEY, 7, b"")
 
+def set_frame(dev, colors, base=(0, 0, 0)):
+    """Whole keyboard in one frame: every key gets `base`, then colors {key_id: (r,g,b)} on top (same colour grouped)."""
+    fill(dev, *base, commit=False)
+    groups = {}
+    for k, rgb in colors.items():
+        _rgb(*rgb)
+        if tuple(rgb) != tuple(base):
+            groups.setdefault(tuple(rgb), []).append(int(k))
+    for rgb, ids in groups.items():
+        for i in range(0, len(ids), 12):
+            dev.call(F_PER_KEY, 6, bytes(rgb) + bytes(ids[i:i + 12]))
+    dev.call(F_PER_KEY, 7, b"")
+
 def solid(dev, r, g, b):
     fill(dev, r, g, b)
 
