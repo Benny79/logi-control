@@ -71,6 +71,7 @@ package, the same tool the Windows app used; without it, `toggle` still works bu
 Same hidraw udev rule as the rest (`./run.sh install-udev`).
 
 
+After the first full scan the app remembers each device's slot and feature indices (`devices.json`), so later starts only ping those slots (about a second). If a device doesn't answer, or its firmware changed, it falls back to the full scan; **Rescan devices** always does the full scan.
 While open, the window re-reads battery, DPI and polling rate from the devices every 20 s (and right after each Set), so the numbers stay correct.
 The main window (`./run.sh gui`) has an **Audio** tab, an **Update** button, and a tray icon (`./run.sh gui --tray` starts it hidden).
 The tray icon is a "G" in the keyboard's majority colour, based on the last lighting set through logi-control (saved in `state.json`; the keyboard cannot be asked for its colours).

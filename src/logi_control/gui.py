@@ -106,7 +106,7 @@ def main(start_in_tray=False):
         def showEvent(self, e):
             super().showEvent(e)
             if not self._scanned:
-                self._scanned = True; QTimer.singleShot(100, self.scan)
+                self._scanned = True; QTimer.singleShot(100, lambda: self.scan(full=False))
         def closeEvent(self, e): self.tray.handle_close(e)
 
         # ---- plumbing ----
@@ -135,16 +135,18 @@ def main(start_in_tray=False):
                 pass
         def dev(self, needle): return next((d for d in self.devices if needle in d.name), None)
 
-        def scan(self):
+        def scan(self, full=True):
+            if full is not True: full = False       # Qt's clicked(bool) passes a bool; the startup call passes False
             def work(log):
-                log("Tip: tap a key on the keyboard and move the mouse now - sleeping devices don't answer.")
+                if full:
+                    log("Tip: tap a key on the keyboard and move the mouse now - sleeping devices don't answer.")
                 for c in getattr(self, "channels", []):
                     try: c.close()
                     except Exception: pass
-                devs, self.channels = open_devices(log)
+                devs, self.channels = open_devices(log, fast=not full)
                 self.devices = devs
                 return read_status(devs)
-            self.run("Scanning devices (10-30 s)", work, self.show_status)
+            self.run("Scanning devices (10-30 s)" if full else "Connecting to devices", work, self.show_status)
 
         def poll(self):
             """Quietly re-read battery / DPI / polling rate so the window never shows stale numbers."""
@@ -174,7 +176,7 @@ def main(start_in_tray=False):
             gl.addWidget(QLabel("DPI"), 0, 0); gl.addWidget(self.dpi, 0, 1); gl.addWidget(b, 0, 2)
             gl.addWidget(QLabel("Polling interval"), 1, 0); gl.addWidget(self.rate, 1, 1); gl.addWidget(b2, 1, 2)
             l.addWidget(g)
-            r = QPushButton("Rescan devices"); r.clicked.connect(self.scan); l.addWidget(r); l.addStretch(1)
+            r = QPushButton("Rescan devices"); r.clicked.connect(lambda: self.scan(full=True)); l.addWidget(r); l.addStretch(1)
         def show_status(self, st, quiet=False):
             lines = []
             for d in st:

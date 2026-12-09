@@ -1,5 +1,5 @@
 """HID++ 2.0 transport and device discovery (long reports over a Logitech receiver)."""
-import time
+import json, os, time
 from ._hid import hid
 
 LOGITECH = 0x046D
@@ -10,6 +10,9 @@ RECEIVER_PIDS = {0xC53A, 0xC541, 0xC539, 0xC52B, 0xC547, 0xC54D}
 # Feature ids used by this project (public HID++ 2.0 documentation).
 F_ROOT, F_FEATURESET, F_NAME = 0x0000, 0x0001, 0x0005
 F_BATTERY_VOLTAGE, F_DPI, F_REPORT_RATE = 0x1001, 0x2201, 0x8060
+# Feature ids remembered in devices.json after a full scan (per-key lighting, colour effects, onboard profiles).
+PREFETCH = (F_NAME, F_BATTERY_VOLTAGE, F_DPI, F_REPORT_RATE, 0x8081, 0x8070, 0x8100)
+CACHE_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "devices.json")
 
 
 class HidppError(RuntimeError):
@@ -56,6 +59,7 @@ class Device:
     def __init__(self, channel, index):
         self.ch, self.index = channel, index
         self.name = "?"
+        self.rid = None            # receiver product id (hex) or the device's own id when wired
         self._features = {}
 
     def call(self, feature_id, function, params=b"", timeout_ms=800):
@@ -89,13 +93,114 @@ class Device:
         self.name = name[:n].decode(errors="replace")
 
 
-def open_devices(progress=None):
-    """Open every Logitech receiver and return (devices, channels). Close channels when done."""
-    say = progress or (lambda m: None)
+def _load_cache():
+    try:
+        with open(CACHE_PATH, encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, list) else []
+    except (OSError, ValueError):
+        return []
+
+
+def _save_cache(devices):
+    """Remember slot + name + feature indices so the next start can skip the slow scan."""
+    out = []
+    for d in devices:
+        for fid in PREFETCH:
+            try:
+                d.feature_index(fid)
+            except Exception:  # noqa: BLE001
+                pass
+        out.append({"rid": d.rid, "wired": d.index == 0xFF, "slot": d.index, "name": d.name,
+                    "features": {f"{k:04x}": v for k, v in d._features.items()}})
+    try:
+        tmp = CACHE_PATH + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(out, f, indent=1)
+        os.replace(tmp, CACHE_PATH)
+    except OSError:
+        pass
+
+
+def _receiver_paths():
     seen = {}
     for d in hid.enumerate(LOGITECH, 0):
         if d["product_id"] in RECEIVER_PIDS and d.get("usage_page") == 0xFF00 and d.get("usage") == 2:
             seen.setdefault(d["product_id"], d["path"])
+    return seen
+
+
+def _wired_paths():
+    wired = {}
+    for d in hid.enumerate(LOGITECH, 0):
+        if d["product_id"] in RECEIVER_PIDS:
+            continue
+        if (d.get("usage_page"), d.get("usage")) in ((0xFF43, 0x0602), (0xFF00, 2)):
+            wired.setdefault(d["path"], d)
+    return wired
+
+
+def _verify(dev, entry):
+    """Cheap sanity check: the cached feature index for the Name feature must still be right (firmware unchanged)."""
+    want = entry.get("features", {}).get(f"{F_NAME:04x}")
+    if want is None:
+        return False
+    r = dev.ch.request(dev.index, 0x00, 0, F_NAME.to_bytes(2, "big"), timeout_ms=800)
+    return bool(r) and r[0] == want
+
+
+def _fast(say):
+    """Ping only the remembered slots. Returns (devices, channels) if EVERY remembered device answered, else None."""
+    cache = _load_cache()
+    if not cache:
+        return None
+    recv = _receiver_paths(); wired = _wired_paths()
+    devices, channels, chans = [], [], {}
+    def give_up():
+        for c in channels:
+            try: c.close()
+            except Exception: pass  # noqa: E701
+        return None
+    for n, e in enumerate(cache, 1):
+        say(f"Quick check {n}/{len(cache)}: {e.get('name', '?')}")
+        try:
+            if e.get("wired"):
+                pid = int(e["rid"], 16)
+                path = next((p for p, d in wired.items() if d["product_id"] == pid), None)
+                if path is None:
+                    return give_up()
+                ch = Channel(path); channels.append(ch); ch.drain()
+                index = 0xFF
+            else:
+                pid = int(e["rid"], 16)
+                if pid not in recv:
+                    return give_up()
+                if pid not in chans:
+                    chans[pid] = Channel(recv[pid]); channels.append(chans[pid]); chans[pid].drain()
+                ch, index = chans[pid], int(e["slot"])
+            if ch.request(index, 0x00, 1, timeout_ms=800) is None:
+                return give_up()
+            dev = Device(ch, index); dev.name = e["name"]; dev.rid = e["rid"]
+            dev._features = {int(k, 16): v for k, v in e.get("features", {}).items()}
+            if not _verify(dev, e):
+                return give_up()
+            devices.append(dev)
+        except (OSError, KeyError, ValueError, HidppError):
+            return give_up()
+    return (devices, channels) if devices else None
+
+
+def open_devices(progress=None, fast=False):
+    """Open every Logitech receiver and return (devices, channels). Close channels when done.
+    fast=True tries the remembered slots first (devices.json) and only falls back to the full scan if one is missing."""
+    say = progress or (lambda m: None)
+    if fast:
+        res = _fast(say)
+        if res:
+            say(f"Quick start: {len(res[0])} device(s) answered, full scan skipped.")
+            return res
+        say("Quick start not possible (first run, or a device did not answer) - doing the full scan.")
+    seen = _receiver_paths()
     devices, channels = [], []
     for pid, path in seen.items():
         try:
@@ -113,17 +218,12 @@ def open_devices(progress=None):
                     break
                 time.sleep(0.3)
             if ping is not None:
-                dev = Device(ch, idx)
+                dev = Device(ch, idx); dev.rid = f"{pid:04x}"
                 dev.read_name()
                 say(f"    found: {dev.name}")
                 devices.append(dev)
     # Devices connected by USB cable (e.g. a keyboard that is charging) talk directly, not through a receiver.
-    wired = {}
-    for d in hid.enumerate(LOGITECH, 0):
-        if d["product_id"] in RECEIVER_PIDS:
-            continue
-        if (d.get("usage_page"), d.get("usage")) in ((0xFF43, 0x0602), (0xFF00, 2)):
-            wired.setdefault(d["path"], d)
+    wired = _wired_paths()
     for path, d in wired.items():
         try:
             ch = Channel(path)
@@ -138,8 +238,11 @@ def open_devices(progress=None):
                 break
         if ping is None:
             ch.close(); continue
-        dev = Device(ch, 0xFF)
+        dev = Device(ch, 0xFF); dev.rid = f"{d['product_id']:04x}"
         dev.read_name()
         say(f"    found (USB cable): {dev.name}")
         devices.append(dev); channels.append(ch)
+    if devices:
+        say("Remembering device slots for a faster start next time...")
+        _save_cache(devices)
     return devices, channels
