@@ -72,4 +72,5 @@ Same hidraw udev rule as the rest (`./run.sh install-udev`).
 
 
 The main window (`./run.sh gui`) has an **Audio** tab, an **Update** button, and a tray icon (`./run.sh gui --tray` starts it hidden).
+The tray icon is a "G" in the keyboard's majority colour, based on the last lighting set through logi-control (saved in `state.json`; the keyboard cannot be asked for its colours).
 Only one window/tray app/service does the auto-switching at a time; the others just show status.

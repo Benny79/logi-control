@@ -46,6 +46,24 @@ def icon_for(kind):
     return QIcon(pm)
 
 
+def icon_g(rgb):
+    """A bold 'G' in the keyboard's main colour (dark outline so it reads on light and dark panels)."""
+    from PySide6.QtGui import QFont, QPainterPath, QPen
+    r, g, b = rgb if rgb else (200, 200, 200)
+    if max(r, g, b) < 60:                     # keyboard dark/off: show a visible grey instead of black
+        r = g = b = 140
+    pm = QPixmap(64, 64); pm.fill(Qt.transparent)
+    p = QPainter(pm); p.setRenderHint(QPainter.Antialiasing)
+    f = QFont("Sans"); f.setBold(True); f.setPixelSize(58)
+    path = QPainterPath(); path.addText(0, 0, f, "G")
+    br = path.boundingRect()
+    path.translate(32 - br.center().x(), 32 - br.center().y())
+    p.setPen(QPen(QColor(15, 15, 18), 5, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)); p.setBrush(Qt.NoBrush); p.drawPath(path)
+    p.setPen(Qt.NoPen); p.setBrush(QColor(r, g, b)); p.drawPath(path)
+    p.end()
+    return QIcon(pm)
+
+
 class _Sig(QObject):
     done = Signal(object); failed = Signal(str)
 
@@ -224,14 +242,20 @@ class AudioPanel(QWidget):
 
 class Tray(QObject):
     """Tray icon for `window`. Window close = hide to the tray. Falls back to a normal window when no tray exists."""
-    def __init__(self, window, panel, name="Audio Switcher"):
+    def __init__(self, window, panel, name="Audio Switcher", style="audio"):
         super().__init__(window)
-        self.window, self.panel, self.name = window, panel, name
+        self.window, self.panel, self.name, self.style = window, panel, name, style
         self.quitting = False
         self.icon = None
         if not QSystemTrayIcon.isSystemTrayAvailable():
             return
         self.icon = QSystemTrayIcon(icon_for("speakers"), window)
+        self._kb_t = None
+        if style == "g":
+            from . import state
+            self.state = state
+            self.ktimer = QTimer(self); self.ktimer.timeout.connect(self.refresh_g); self.ktimer.start(1500)
+            self.refresh_g(force=True)
         m = QMenu()
         a_open = QAction("Open window", m); a_open.triggered.connect(self.show_window)
         a_sw = QAction("Switch audio now", m); a_sw.triggered.connect(panel.switch_now)
@@ -250,7 +274,18 @@ class Tray(QObject):
     def available(self): return self.icon is not None
     def _sync(self, v):
         self.a_auto.blockSignals(True); self.a_auto.setChecked(bool(v)); self.a_auto.blockSignals(False)
+    def refresh_g(self, force=False):
+        t = self.state.mtime()
+        if not force and t == self._kb_t:
+            return
+        self._kb_t = t
+        ic = icon_g(self.state.keyboard_majority())
+        self.window.setWindowIcon(ic)
+        if self.icon: self.icon.setIcon(ic)
     def on_state(self, kind, title):
+        if self.style == "g":
+            if self.icon: self.icon.setToolTip(f"{self.name} - audio: {title}")
+            return
         ic = icon_for(kind); self.window.setWindowIcon(ic)
         if self.icon: self.icon.setIcon(ic); self.icon.setToolTip(f"{self.name} - audio: {title}")
     def show_window(self):

@@ -95,7 +95,7 @@ def main(start_in_tray=False):
             # audio switcher tab (its watcher keeps running while the window is hidden in the tray)
             self.awork = Work(); self.audio = AudioPanel(self.awork); self.tabs.addTab(self.audio, "Audio")
             self.upbar = UpdateBar(self.awork, ["gui"], before_restart=lambda: setattr(self.tray, "quitting", True)); v.addWidget(self.upbar)
-            self.tray = Tray(self, self.audio, "logi-control")
+            self.tray = Tray(self, self.audio, "logi-control", style="g")
             self._scanned = False           # device scan waits until the window is first shown (tray start stays quiet)
 
         def showEvent(self, e):

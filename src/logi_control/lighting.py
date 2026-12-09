@@ -26,6 +26,13 @@ def key_id(name):
         return int(n)
     raise ValueError(f"unknown key {name!r} (use A-Z, 0-9, or a raw id number)")
 
+def _remember(**kw):
+    try:
+        from . import state
+        state.keyboard_set(**kw)
+    except Exception:  # noqa: BLE001
+        pass
+
 def solid_effect(dev, r, g, b):
     _rgb(r, g, b)
     for c in CLUSTERS:
@@ -51,6 +58,7 @@ def set_keys(dev, colors):
     for i in range(0, len(entries), 3):
         dev.call(F_PER_KEY, 5, b"".join(entries[i:i + 3]))
     dev.call(F_PER_KEY, 7, b"")
+    _remember(keys=colors, merge=True)
 
 
 F_ONBOARD = 0x8100   # OnboardProfiles: fn1 setOnboardMode(1=onboard memory, 2=host/software), fn2 getOnboardMode
@@ -82,6 +90,7 @@ def fill(dev, r, g, b, commit=True):
     dev.call(F_PER_KEY, 6, bytes([r, g, b]) + bytes(ALL_LIST))
     if commit:
         dev.call(F_PER_KEY, 7, b"")
+        _remember(base=(r, g, b), keys={})
 
 def set_frame(dev, colors, base=(0, 0, 0)):
     """Whole keyboard in one frame: every key gets `base`, then colors {key_id: (r,g,b)} on top (same colour grouped)."""
@@ -95,6 +104,7 @@ def set_frame(dev, colors, base=(0, 0, 0)):
         for i in range(0, len(ids), 12):
             dev.call(F_PER_KEY, 6, bytes(rgb) + bytes(ids[i:i + 12]))
     dev.call(F_PER_KEY, 7, b"")
+    _remember(base=base, keys=colors)
 
 def solid(dev, r, g, b):
     fill(dev, r, g, b)

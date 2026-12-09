@@ -4,3 +4,4 @@ probe-output/
 *.zip
 logs/
 audio.json
+state.json
