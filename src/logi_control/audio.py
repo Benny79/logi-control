@@ -3,7 +3,6 @@
 Port of Benny79/audio-toggle (Windows). Same ideas, same settings names:
   - find the headset and the speakers among the playback devices by part of their name
   - switch automatically when the headset powers on/off (with on/off delays)
-  - light G1 on the keyboard: green = headset, red = speakers (through our own HID++ code, no G HUB / SDK)
 
 Uses PipeWire/PulseAudio through `pactl` (present on CachyOS) and, for headset power, the optional
 `headsetcontrol` CLI (the same tool the Windows app used).
@@ -13,16 +12,12 @@ import json, os, re, shutil, subprocess, sys, time
 DEFAULTS = {
     "headset_match": "PRO_X_2|PRO X 2",       # alternatives separated by |, case-insensitive; matched on sink name or description
     "speaker_match": "",                      # empty = first sink that is not the headset
-    "headset_color": [0, 100, 0],             # percent R,G,B
-    "speaker_color": [100, 0, 0],
-    "other_color": [100, 50, 0],
     "headset_sound": "",                      # path to a sound file, empty = silent
     "speaker_sound": "",
     "auto_switch": True,
     "headset_on_delay": 2.0,
     "headset_off_delay": 4.0,
     "poll_seconds": 1.0,
-    "g1_key_id": 0xB4,                        # G1 on the G915 (guessed id, same as in keyboard_layout)
 }
 
 
@@ -130,29 +125,6 @@ def query_power():
     return parse_power(r.stdout + "\n" + r.stderr)
 
 
-# ---- G1 light -------------------------------------------------------------------------------------------
-def _pct(c):
-    return tuple(max(0, min(255, round(v * 255 / 100))) for v in c)
-
-
-def set_g1(color_pct, cfg, say=print):
-    """Colour G1 on the G915. Never fatal: a missing/sleeping keyboard just skips the light."""
-    try:
-        from . import lighting as lt
-        from .hidpp import open_devices
-        devs = open_devices()
-        kb = next((d for d in devs if "g915" in d.name.lower()), None)
-        if kb is None:
-            say("  G1 light: keyboard not found, skipped")
-            return False
-        lt.host_mode(kb)
-        lt.set_keys(kb, {cfg["g1_key_id"]: _pct(color_pct)})
-        return True
-    except Exception as e:  # noqa: BLE001
-        say(f"  G1 light: skipped ({e})")
-        return False
-
-
 def play_cue(path):
     if path and os.path.exists(path):
         player = shutil.which("pw-play") or shutil.which("paplay")
@@ -176,7 +148,6 @@ def switch_to(target, hs, cfg, say=print):
     set_default_sink(target["name"])
     is_hs = hs is not None and target["name"] == hs["name"]
     say(f"Switched to {'headset' if is_hs else 'speakers'}: {target['description']}")
-    set_g1(cfg["headset_color"] if is_hs else cfg["speaker_color"], cfg, say)
     play_cue(cfg["headset_sound"] if is_hs else cfg["speaker_sound"])
 
 

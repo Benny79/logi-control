@@ -41,7 +41,3 @@ def test_autoswitch_delays():
     assert a.feed("off", 20) is None
     assert a.feed("off", 24.1) == "off"
     assert a.feed("unknown", 30) is None
-
-def test_pct():
-    assert au._pct([0, 100, 0]) == (0, 255, 0)
-    assert au._pct([100, 50, 0]) == (255, 128, 0)
