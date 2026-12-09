@@ -47,3 +47,16 @@ def test_cue_settings(tmp_path):
     assert au.resolve_cue("none", "headset") is None
     assert au.resolve_cue(str(f), "speakers") == str(f)
     assert au.resolve_cue("/no/such/file.wav", "speakers") is None
+
+
+def test_query_power_targets_headset_only(monkeypatch):
+    import subprocess
+    from logi_control import audio as au
+    calls = []
+    class R:  # noqa: D401
+        stdout = "Battery: 80%"; stderr = ""; returncode = 0
+    monkeypatch.setattr(au.shutil, "which", lambda n: "/usr/bin/headsetcontrol")
+    monkeypatch.setattr(subprocess, "run", lambda cmd, **kw: (calls.append(cmd), R())[1])
+    monkeypatch.setattr(au, "_targeted_ok", True)
+    assert au.query_power()[0] == "on"
+    assert calls[0] == ["/usr/bin/headsetcontrol", "-d", "046d:0af7", "-b"]

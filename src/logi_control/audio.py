@@ -17,7 +17,7 @@ DEFAULTS = {
     "auto_switch": True,
     "headset_on_delay": 2.0,
     "headset_off_delay": 4.0,
-    "poll_seconds": 1.0,
+    "poll_seconds": 2.0,
 }
 
 
@@ -114,12 +114,26 @@ def parse_power(text):
     return "unknown", "unknown"
 
 
+HEADSET_ID = "046d:0af7"        # PRO X 2 LIGHTSPEED. Asking only this device keeps headsetcontrol away from the mouse/keyboard receivers.
+_targeted_ok = True
+
+
 def query_power():
+    """Battery/power of the headset. Runs about every 2 s, so it must only touch the headset's own USB device."""
+    global _targeted_ok
     exe = shutil.which("headsetcontrol")
     if not exe:
         return "unknown", "headsetcontrol not installed (sudo pacman -S headsetcontrol, or AUR)"
     try:
-        r = subprocess.run([exe, "-b"], capture_output=True, text=True, timeout=4)
+        r = None
+        if _targeted_ok:
+            r = subprocess.run([exe, "-d", HEADSET_ID, "-b"], capture_output=True, text=True, timeout=4)
+            out = (r.stdout + "\n" + r.stderr).lower()
+            if "unrecognized option" in out or "invalid option" in out or "unknown option" in out:
+                _targeted_ok = False            # old headsetcontrol without -d: fall back to scanning everything
+                r = None
+        if r is None:
+            r = subprocess.run([exe, "-b"], capture_output=True, text=True, timeout=4)
     except subprocess.TimeoutExpired:
         return "unknown", "no answer from headsetcontrol"
     return parse_power(r.stdout + "\n" + r.stderr)
@@ -229,7 +243,7 @@ def watch(cfg, say=print, stop=lambda: False):
                 say(f"  headset {act}, but no matching device to switch to")
             else:
                 switch_to(target, hs, cfg, say)
-        time.sleep(cfg["poll_seconds"])
+        time.sleep(max(2.0, cfg["poll_seconds"]))
 
 
 SERVICE = """[Unit]

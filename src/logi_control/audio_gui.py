@@ -165,7 +165,7 @@ class AudioPanel(QWidget):
         elif au.service_active():
             self.note.setText("The background service is also running; turn it off so only one watcher switches: ./run.sh audio remove-service")
         self.timer = QTimer(self); self.timer.timeout.connect(self.tick)
-        self.timer.start(int(max(0.5, self.cfg["poll_seconds"]) * 1000))
+        self.timer.start(int(max(2.0, self.cfg["poll_seconds"]) * 1000))
         self.tick()
 
     def auto_on(self):
