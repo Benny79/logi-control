@@ -1,6 +1,7 @@
 """PRO X 2 (046D:0AF7). Protocol seen in a G HUB capture: output report 0x51, 63 data bytes, on the vendor interface (usage page 0xFFA0).
 Sidetone: 0a 00 03 1a 00 05 00 07 1a 01 <level 0-100>   (levels 0x64 and 0x00 observed)"""
-import hid, os, time
+import os, time
+from ._hid import hid
 
 LOG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "logs", "headset.log")
 

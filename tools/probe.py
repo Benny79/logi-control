@@ -12,7 +12,10 @@ import argparse, json, os, platform, sys, time
 from datetime import datetime
 
 try:
-    import hid
+    try:
+        import hidraw as hid
+    except ImportError:
+        import hid
 except ImportError:
     sys.exit("The 'hidapi' package is missing. Run: pip install hidapi")
 

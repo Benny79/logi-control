@@ -44,7 +44,7 @@ update_all() {
 
 install_udev() {
   echo "Installing udev rule (asks for your password once)..."
-  sudo cp udev/99-logi-control.rules /etc/udev/rules.d/ && sudo udevadm control --reload-rules && sudo udevadm trigger --subsystem-match=hidraw \
+  sudo rm -f /etc/udev/rules.d/99-logi-control.rules && sudo cp udev/70-logi-control.rules /etc/udev/rules.d/ && sudo udevadm control --reload-rules && sudo udevadm trigger --subsystem-match=hidraw \
     && echo "Done. Unplug and replug the receivers / USB cable (or log out and in), then try status."
 }
 

@@ -1,6 +1,6 @@
 """HID++ 2.0 transport and device discovery (long reports over a Logitech receiver)."""
 import time
-import hid
+from ._hid import hid
 
 LOGITECH = 0x046D
 LONG_REPORT = 0x11
