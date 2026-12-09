@@ -39,15 +39,15 @@ def build_qss(p, alpha=100):
             p[k] = _rgba(p[k], alpha)
     return f"""
 QWidget {{ color:{p['text']}; }}
-QMainWindow, QDialog {{ background:{p['bg']}; }}
+QMainWindow, QDialog, #root {{ background:{p['bg']}; }}
 QMenu {{ background:{p['panel']}; color:{p['text']}; border:1px solid {p['border']}; }}
 QMenu::item:selected {{ background:{p['accent']}; color:{p['accent_text']}; }}
 QToolTip {{ background:{p['panel']}; color:{p['text']}; border:1px solid {p['border']}; }}
 QLabel {{ background:transparent; }}
-QTabWidget::pane {{ border:1px solid {p['border']}; background:{p['bg']}; top:-1px; }}
+QTabWidget::pane {{ border:1px solid {p['border']}; background:transparent; top:-1px; }}
 QTabBar::tab {{ background:{p.get('tab_bg', p['panel'])}; color:{p.get('tab_text', p['dim'])}; padding:7px 16px; border:1px solid {p['border']}; border-bottom:none;
                border-top-left-radius:6px; border-top-right-radius:6px; margin-right:2px; }}
-QTabBar::tab:selected {{ background:{p.get('tab_sel_bg', p['bg'])}; color:{p.get('tab_sel_text', p['accent'])}; border-bottom:2px solid {p['accent']}; }}
+QTabBar::tab:selected {{ background:{p.get('tab_sel_bg', 'transparent')}; color:{p.get('tab_sel_text', p['accent'])}; border-bottom:2px solid {p['accent']}; }}
 QTabBar::tab:hover:!selected {{ color:{p.get('tab_hover', p['text'])}; }}
 QPushButton {{ background:{p['input']}; color:{p['text']}; border:1px solid {p['border']}; border-radius:6px; padding:6px 12px; }}
 QPushButton:hover {{ border-color:{p['accent']}; }}

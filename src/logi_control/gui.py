@@ -90,7 +90,8 @@ def main(start_in_tray=False):
             self.setWindowTitle("logi-control"); self.resize(960, 780)
             self.pool = QThreadPool(); self.pool.setMaxThreadCount(1)   # one device operation at a time
             self.devices = []; self.jobs = []; self.busy = 0; self.color = QColor(0, 120, 255); self.mcolor = QColor(0, 120, 255); self.bcolor = QColor(0, 120, 255)
-            root = QWidget(); v = QVBoxLayout(root); self.setCentralWidget(root)
+            root = QWidget(); root.setObjectName("root"); root.setAttribute(Qt.WA_StyledBackground, True)    # paints the theme background under everything
+            v = QVBoxLayout(root); self.setCentralWidget(root)
             self.tabs = QTabWidget(); v.addWidget(self.tabs, 1)
             self.log = QPlainTextEdit(); self.log.setReadOnly(True); self.log.setMaximumHeight(110); v.addWidget(self.log)
             row = QHBoxLayout(); self.status = QLabel("Starting..."); self.bar = QProgressBar(); self.bar.setMaximumHeight(14)
