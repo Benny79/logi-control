@@ -101,18 +101,19 @@ while ($true) {
   $extra = @()
   $sel = $map[$c]
   if ($sel.kind -eq 'b' -and $sel.v.Key -in 'dpi','rate') {
-    $val = Read-Host 'Value to set (blank = just show)'
+    $val = Read-Host 'Value to set (Enter = just show)'
     if ($val) { $extra = @('--set', $val) }
   }
   if ($sel.kind -eq 'b' -and $sel.v.Key -eq 'light') {
     Write-Host '  examples:  demo | release | mouse solid 255 0 0 | keyboard off |   solid 255 0 0   |   off   |   cycle 5000   |   key A 255 255 255'
-    $line = Read-Host 'Lighting command'
+    $line = Read-Host 'Lighting command (Enter = back to menu)'
+    if (-not $line) { continue }
     $extra = @($line -split '\s+' | Where-Object { $_ })
   }
   if ($sel.kind -eq 'b' -and $sel.v.Key -eq 'headset') {
     Write-Host '  examples:  70 (sidetone) | sweep | eq flat | eq bass | eq fps | eq moba | eq 3 0 0 0 4   (EQ numbers = dB for 80, 240, 750, 2200, 6600 Hz)   Enter alone = back'
     while ($true) {
-      $lv = Read-Host 'Headset'
+      $lv = Read-Host 'Headset (Enter = back to menu)'
       if (-not $lv) { break }
       if ($lv -eq 'sweep') { $hx = @('sweep') }
       elseif ($lv -match '^eq\s+(.+)$') { $hx = @('eq', '--extra', $Matches[1]) }
@@ -123,7 +124,8 @@ while ($true) {
   }
   if ($sel.kind -eq 'b' -and $sel.v.Key -eq 'scene') {
     & $py -m logi_control scene list | ForEach-Object { Write-Host "   $_" }
-    $nm = Read-Host 'Scene name'
+    $nm = Read-Host 'Scene name (Enter = back to menu)'
+    if (-not $nm) { continue }
     $extra = @('apply', $nm)
   }
   try {
