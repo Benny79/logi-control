@@ -47,21 +47,9 @@ def icon_for(kind):
 
 
 def icon_g(rgb):
-    """A bold 'G' in the keyboard's main colour (dark outline so it reads on light and dark panels)."""
-    from PySide6.QtGui import QFont, QPainterPath, QPen
-    r, g, b = rgb if rgb else (200, 200, 200)
-    if max(r, g, b) < 60:                     # keyboard dark/off: show a visible grey instead of black
-        r = g = b = 140
-    pm = QPixmap(64, 64); pm.fill(Qt.transparent)
-    p = QPainter(pm); p.setRenderHint(QPainter.Antialiasing)
-    f = QFont("Sans"); f.setBold(True); f.setPixelSize(58)
-    path = QPainterPath(); path.addText(0, 0, f, "G")
-    br = path.boundingRect()
-    path.translate(32 - br.center().x(), 32 - br.center().y())
-    p.setPen(QPen(QColor(15, 15, 18), 5, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)); p.setBrush(Qt.NoBrush); p.drawPath(path)
-    p.setPen(Qt.NoPen); p.setBrush(QColor(r, g, b)); p.drawPath(path)
-    p.end()
-    return QIcon(pm)
+    """Tray 'G' in the keyboard's main colour (design set in tray_icons.DEFAULT)."""
+    from .tray_icons import make_icon, DEFAULT
+    return make_icon(DEFAULT, rgb)
 
 
 class _Sig(QObject):
