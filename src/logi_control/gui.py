@@ -12,7 +12,7 @@ def _need_qt():
         subprocess.check_call(cmd)
 
 
-def main():
+def main(start_in_tray=False):
     _need_qt()
     from PySide6.QtCore import Qt, QObject, QRunnable, QThreadPool, Signal, QTimer
     from PySide6.QtGui import QColor, QPainter, QPen, QFont
@@ -24,6 +24,7 @@ def main():
     from .cli import status as read_status
     from .keyboard_layout import KEYS, NAME_OF
     from .hidpp import open_devices
+    from .audio_gui import AudioPanel, UpdateBar, Tray, Work
 
     class Sig(QObject):
         done = Signal(object); failed = Signal(str); log = Signal(str)
@@ -91,7 +92,17 @@ def main():
             self.bar.setRange(0, 1); self.bar.setValue(0); self.bar.setTextVisible(False)
             row.addWidget(self.status, 1); row.addWidget(self.bar, 1); v.addLayout(row)
             self._devices_tab(); self._light_tab(); self._scenes_tab(); self._headset_tab()
-            QTimer.singleShot(100, self.scan)
+            # audio switcher tab (its watcher keeps running while the window is hidden in the tray)
+            self.awork = Work(); self.audio = AudioPanel(self.awork); self.tabs.addTab(self.audio, "Audio")
+            self.upbar = UpdateBar(self.awork, ["gui"], before_restart=lambda: setattr(self.tray, "quitting", True)); v.addWidget(self.upbar)
+            self.tray = Tray(self, self.audio, "logi-control")
+            self._scanned = False           # device scan waits until the window is first shown (tray start stays quiet)
+
+        def showEvent(self, e):
+            super().showEvent(e)
+            if not self._scanned:
+                self._scanned = True; QTimer.singleShot(100, self.scan)
+        def closeEvent(self, e): self.tray.handle_close(e)
 
         # ---- plumbing ----
         def run(self, label, fn, then=None):
@@ -315,5 +326,8 @@ def main():
             g = " ".join(str(s.value()) for s in self.eqs); self.run(f"EQ {g}", lambda log: hs.set_eq(g, log))
 
     app = QApplication.instance() or QApplication(sys.argv)
-    w = Win(); w.show()
+    app.setQuitOnLastWindowClosed(False)
+    w = Win()
+    if not (start_in_tray and w.tray.available):
+        w.show()
     return app.exec()

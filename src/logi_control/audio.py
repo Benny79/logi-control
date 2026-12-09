@@ -207,6 +207,8 @@ class AutoSwitcher:
 
 
 def watch(cfg, say=print, stop=lambda: False):
+    if not acquire_watch_lock():
+        raise RuntimeError("another Audio Switcher (window, tray app or service) is already auto-switching")
     say("Watching headset power. Ctrl+C to stop.")
     auto = AutoSwitcher(cfg["headset_on_delay"], cfg["headset_off_delay"])
     spin = "|/-\\"
@@ -289,14 +291,14 @@ def install_autostart(say=print):
     with open(autostart_path(), "w", encoding="utf-8") as f:
         f.write(f"""[Desktop Entry]
 Type=Application
-Name=Audio Switcher
-Comment=logi-control: headset / speakers auto-switch
+Name=logi-control
+Comment=logi-control tray app (audio switcher + device control)
 Path={root}
-Exec=env PYTHONPATH={root}/src {root}/.venv/bin/python -m logi_control audio gui --tray
+Exec=env PYTHONPATH={root}/src {root}/.venv/bin/python -m logi_control gui --tray
 Terminal=false
 X-GNOME-Autostart-enabled=true
 """)
-    say("[2/2] [##] done - it starts in the tray at your next login (turn the background service off first: ./run.sh audio remove-service)")
+    say("[2/2] [##] done - logi-control starts in the tray at your next login (turn the background service off first: ./run.sh audio remove-service)")
 
 
 def remove_autostart(say=print):
@@ -344,3 +346,57 @@ def apply_update(say=print):
     if os.path.exists(req):
         subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--upgrade", "-r", req], capture_output=True, timeout=300)
     return current_version()
+
+
+# ---- single watcher lock, desktop shortcuts --------------------------------------------------------------
+_LOCK = None
+
+
+def acquire_watch_lock():
+    """True if this process is now the only auto-switcher (window, tray app, `audio watch`, service all share one lock)."""
+    global _LOCK
+    if _LOCK is not None:
+        return True
+    try:
+        import fcntl
+    except ImportError:          # not Linux/macOS: no lock, assume sole watcher
+        return True
+    d = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
+    f = open(os.path.join(d, "logi-audio.lock"), "w")
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        f.close(); return False
+    _LOCK = f
+    return True
+
+
+def _desktop(name, comment, tail, icon, cats):
+    root = repo_root()
+    return f"""[Desktop Entry]
+Type=Application
+Name={name}
+Comment={comment}
+Path={root}
+Exec=env PYTHONPATH={root}/src {root}/.venv/bin/python -m logi_control {tail}
+Icon={icon}
+Terminal=false
+Categories={cats}
+"""
+
+
+def install_shortcuts(say=print):
+    """Add logi-control and Audio Switcher to the application menu."""
+    d = os.path.expanduser("~/.local/share/applications")
+    os.makedirs(d, exist_ok=True)
+    items = (("logi-control.desktop", _desktop("logi-control", "Logitech G915 / G502 / PRO X 2 control", "gui",
+                                                 "preferences-desktop-peripherals", "Utility;Settings;HardwareSettings;")),
+             ("logi-audio.desktop", _desktop("Audio Switcher", "Headset / speakers auto-switch", "audio gui",
+                                              "audio-headset", "AudioVideo;Audio;Mixer;")))
+    for i, (fn, text) in enumerate(items, 1):
+        say(f"[{i}/{len(items)}] {fn}")
+        with open(os.path.join(d, fn), "w", encoding="utf-8") as f:
+            f.write(text)
+    if shutil.which("update-desktop-database"):
+        subprocess.run(["update-desktop-database", d], capture_output=True)
+    say("Done. Look for logi-control and Audio Switcher in your application menu.")

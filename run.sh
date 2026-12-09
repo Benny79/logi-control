@@ -5,6 +5,7 @@
 #   ./run.sh status       any built-in command, e.g.  ./run.sh dpi --set 1600
 #   ./run.sh tool probe   run tools/probe.py
 #   ./run.sh install-udev one-time: let your user open Logitech devices without sudo
+#   ./run.sh install-shortcuts   add logi-control + Audio Switcher to the application menu
 cd "$(dirname "$(readlink -f "$0")")" || exit 1
 PY=".venv/bin/python"
 export PYTHONPATH="$PWD/src"
@@ -29,7 +30,7 @@ tool_list() {   # prints: name|tag|description|path
 }
 
 update_all() {
-  local n=4
+  local n=5
   echo "${C_CYAN}[1/$n] Pulling latest code${C_OFF}"
   git pull --ff-only 2>&1 | sed 's/^/      /'
   echo "${C_CYAN}[2/$n] Checking Python environment${C_OFF}"
@@ -39,6 +40,8 @@ update_all() {
   else echo "      pip failed. On Arch/CachyOS try: sudo pacman -S --needed base-devel libusb hidapi   then ./run.sh update"; fi
   echo "${C_CYAN}[4/$n] Listing tools${C_OFF}"
   echo "      $(tool_list | wc -l) tool(s) available"
+  echo "${C_CYAN}[5/$n] Application menu entries${C_OFF}"
+  PYTHONPATH="$PWD/src" "$PY" -m logi_control audio install-shortcuts 2>&1 | sed 's/^/      /'
   echo "${C_GRN}Update complete, at commit $(git rev-parse --short HEAD)${C_OFF}"
 }
 
@@ -57,6 +60,7 @@ if [ $# -gt 0 ]; then
   case "$1" in
     update) update_all; exit ;;
     install-udev) install_udev; exit ;;
+    install-shortcuts) "$PY" -m logi_control audio install-shortcuts; exit ;;
     tool) p=$(tool_list | awk -F'|' -v n="$2" '$1==n{print $4}'); [ -n "$p" ] && run_tool "$p" "${@:3}" || echo "No tool '$2'"; exit ;;
     *) [ -x "$PY" ] || update_all; "$PY" -m logi_control "$@"; exit ;;
   esac

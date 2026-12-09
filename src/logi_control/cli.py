@@ -40,13 +40,13 @@ def main(argv=None):
     p.add_argument("action"); p.add_argument("value", nargs="*"); p.add_argument("--extra", default=None)
     p = sub.add_parser("audio", help="audio output: status | toggle | watch (auto-switch with the headset) | config")
     p.add_argument("action", nargs="?", default="status"); p.add_argument("--tray", action="store_true", help="gui: start hidden in the tray")
-    sub.add_parser("gui", help="open the control window")
+    p = sub.add_parser("gui", help="open the control window"); p.add_argument("--tray", action="store_true", help="start hidden in the tray")
     p = sub.add_parser("scene", help="scene list | scene apply NAME")
     p.add_argument("action"); p.add_argument("name", nargs="?")
     args = ap.parse_args(argv)
     if args.cmd == "gui":
         from .gui import main as gui_main
-        sys.exit(gui_main())
+        sys.exit(gui_main(start_in_tray=args.tray))
     if args.cmd == "audio":
         from . import audio as au
         say2 = lambda m: print(m, file=sys.stderr, flush=True)
@@ -60,11 +60,12 @@ def main(argv=None):
             elif args.action == "gui":
                 from .audio_gui import main as agui
                 sys.exit(agui(start_in_tray=args.tray))
+            elif args.action == "install-shortcuts": au.install_shortcuts(say2)
             elif args.action == "install-autostart": au.install_autostart(say2)
             elif args.action == "remove-autostart": au.remove_autostart(say2)
             elif args.action == "install-service": au.install_service(say2)
             elif args.action == "remove-service": au.remove_service(say2)
-            else: sys.exit("usage: audio status | toggle | watch | config | gui | install-autostart | install-service")
+            else: sys.exit("usage: audio status | toggle | watch | config | gui | install-shortcuts | install-autostart | install-service")
         except KeyboardInterrupt: say2("\nStopped.")
         except (RuntimeError, OSError, ValueError) as e: sys.exit(f"error (audio): {e}")
         return

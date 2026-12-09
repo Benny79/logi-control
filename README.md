@@ -56,8 +56,9 @@ and follows the headset's power state.
 
 ```
 cd ~/logi-control
-./run.sh audio gui         # window + tray icon (close = hide to tray); does the auto-switching itself
-./run.sh audio install-autostart   # start the tray app at every login
+./run.sh audio gui         # standalone window + tray icon (close = hide to tray); does the auto-switching itself
+./run.sh install-shortcuts # put logi-control and Audio Switcher in the application menu (./run.sh update does this too)
+./run.sh audio install-autostart   # start the main logi-control app in the tray at every login (it has an Audio tab)
 ./run.sh audio status      # what it sees
 ./run.sh audio toggle      # switch now
 ./run.sh audio watch       # auto-switch when the headset powers on/off (Ctrl+C stops)
@@ -68,3 +69,7 @@ cd ~/logi-control
 Needs `pactl` (PipeWire-Pulse, default on CachyOS). Headset power detection uses the optional `headsetcontrol`
 package, the same tool the Windows app used; without it, `toggle` still works but `watch` cannot see power.
 Same hidraw udev rule as the rest (`./run.sh install-udev`).
+
+
+The main window (`./run.sh gui`) has an **Audio** tab, an **Update** button, and a tray icon (`./run.sh gui --tray` starts it hidden).
+Only one window/tray app/service does the auto-switching at a time; the others just show status.
