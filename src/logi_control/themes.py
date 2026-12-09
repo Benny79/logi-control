@@ -105,12 +105,26 @@ def save(name):
     _write(theme=name)
 
 
+MIN_OPACITY = 60        # the slider's 0% is this real window opacity; its 100% is fully solid
+
+
+def real_opacity(level):
+    """Slider level 0-100 -> real window opacity in percent (60-100)."""
+    return MIN_OPACITY + (100 - MIN_OPACITY) * max(0, min(100, level)) / 100
+
+
 def load_opacity():
+    """Slider level 0-100 (100 = solid)."""
+    d = _read()
     try:
-        return max(30, min(100, int(_read().get("opacity", 100))))
+        if "level" in d:
+            return max(0, min(100, int(d["level"])))
+        if "opacity" in d:                  # older saved real opacity (30-100) -> new slider scale
+            return max(0, min(100, round((int(d["opacity"]) - MIN_OPACITY) * 100 / (100 - MIN_OPACITY))))
     except (TypeError, ValueError):
-        return 100
+        pass
+    return 100
 
 
-def save_opacity(pct):
-    _write(opacity=int(pct))
+def save_opacity(level):
+    _write(level=int(level))

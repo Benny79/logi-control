@@ -359,12 +359,12 @@ def main(start_in_tray=False):
             self.theme_box = QComboBox(); self.theme_box.addItems(list(themes.THEMES)); self.theme_box.setCurrentText(themes.load())
             self.theme_box.currentTextChanged.connect(self.set_theme)
             gl.addWidget(QLabel("Theme")); gl.addWidget(self.theme_box, 1)
-            self.opacity = QSlider(Qt.Horizontal); self.opacity.setRange(30, 100); self.opacity.setValue(themes.load_opacity())
+            self.opacity = QSlider(Qt.Horizontal); self.opacity.setRange(0, 100); self.opacity.setValue(themes.load_opacity())
             self.opacity_lab = QLabel(f"{self.opacity.value()}%"); self.opacity_lab.setMinimumWidth(40)
             self.opacity.valueChanged.connect(lambda v: self.opacity_lab.setText(f"{v}%"))
             self.theme_timer = QTimer(self); self.theme_timer.setSingleShot(True); self.theme_timer.timeout.connect(self.apply_theme)
             self.opacity.valueChanged.connect(lambda _v: self.theme_timer.start(150))     # restyle once the slider pauses, not on every tick
-            gl.addWidget(QLabel("Transparency (window opacity)")); gl.addWidget(self.opacity, 1); gl.addWidget(self.opacity_lab); l.addWidget(g)
+            gl.addWidget(QLabel("Window opacity (0% = see-through, 100% = solid)")); gl.addWidget(self.opacity, 1); gl.addWidget(self.opacity_lab); l.addWidget(g)
             g = QGroupBox("Refresh"); gl = QHBoxLayout(g)
             self.poll_sec = QSpinBox(); self.poll_sec.setRange(5, 600); self.poll_sec.setValue(POLL_MS // 1000); self.poll_sec.setSuffix(" s")
             self.poll_sec.valueChanged.connect(lambda v: self.poll_timer.start(v * 1000))
@@ -380,7 +380,7 @@ def main(start_in_tray=False):
         def apply_theme(self):
             """Theme colours + window transparency. The window is translucent from the start (switching that on a visible window
             makes it jump and leave ghost frames), so every theme paints its own background, including 'System'."""
-            name = self.theme_box.currentText(); pct = self.opacity.value(); themes.save_opacity(pct)
+            name = self.theme_box.currentText(); level = self.opacity.value(); themes.save_opacity(level); pct = themes.real_opacity(level)
             pal = themes.THEMES.get(name) or self._system_palette()
             qss = themes.build_qss(pal, pct)
             if qss != getattr(self, "_qss", None):
