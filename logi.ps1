@@ -51,6 +51,7 @@ $builtin = @(
   @{ Key='dpi';    Desc='Mouse DPI';                      Args=@('dpi') },
   @{ Key='rate';   Desc='Mouse polling rate';         Args=@('rate') },
   @{ Key='light';  Desc='Lighting (keyboard or mouse)';   Args=@('light') },
+  @{ Key='headset'; Desc='Headset sidetone (experimental)';   Args=@('headset') },
   @{ Key='scene';  Desc='Apply a lighting scene to everything';   Args=@('scene') }
 )
 
@@ -80,7 +81,7 @@ while ($true) {
   Write-Host ' Controls' -ForegroundColor DarkCyan
   foreach ($b in $builtin) { Show-Item $b.Key $b.Desc @{ kind='b'; v=$b } }
   $cap = @($tools | Where-Object Tag -eq 'capture')
-  if ($cap.Count) { Write-Host ' Learn a device (records G HUB)' -ForegroundColor DarkCyan; foreach ($t in $cap) { Show-Item ($t.Name -replace '^capture_','') $t.Desc @{ kind='t'; v=$t } } }
+  if ($cap.Count) { Write-Host ' Learn a device (records G HUB)' -ForegroundColor DarkCyan; foreach ($t in $cap) { Show-Item ($t.Name -replace '^capture_','learn-') $t.Desc @{ kind='t'; v=$t } } }
   $other = @($tools | Where-Object { $_.Tag -notin 'capture','dev' })
   if ($other.Count) { Write-Host ' Tools' -ForegroundColor DarkCyan; foreach ($t in $other) { Show-Item $t.Name $t.Desc @{ kind='t'; v=$t } } }
   if ($showDev) { Write-Host ' Developer' -ForegroundColor DarkCyan; foreach ($t in @($tools | Where-Object Tag -eq 'dev')) { Show-Item $t.Name $t.Desc @{ kind='t'; v=$t } } }
@@ -100,6 +101,10 @@ while ($true) {
     Write-Host '  examples:  demo | release | mouse solid 255 0 0 | keyboard off |   solid 255 0 0   |   off   |   cycle 5000   |   key A 255 255 255'
     $line = Read-Host 'Lighting command'
     $extra = @($line -split '\s+' | Where-Object { $_ })
+  }
+  if ($sel.kind -eq 'b' -and $sel.v.Key -eq 'headset') {
+    $lv = Read-Host 'Sidetone level 0-100'
+    $extra = @('sidetone', $lv)
   }
   if ($sel.kind -eq 'b' -and $sel.v.Key -eq 'scene') {
     & $py -m logi_control scene list | ForEach-Object { Write-Host "   $_" }
