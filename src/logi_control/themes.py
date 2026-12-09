@@ -9,6 +9,11 @@ THEMES = {
                          accent="#88c0d0", accent_text="#2e3440"),
     "Emerald": dict(bg="#0d1712", panel="#13241b", input="#1a3326", border="#24493a", text="#e6f4ec", dim="#8fb3a0",
                     accent="#1fd17a", accent_text="#06140d"),
+    "Breeze Dark": dict(bg="#31363b", panel="#2a2e32", input="#232629", border="#4d4d4d", text="#eff0f1", dim="#a1a9b1",
+                        accent="#3daee9", accent_text="#ffffff"),
+    # Twilight = Breeze's light application colours with dark chrome (tab bar), like KDE's own Breeze Twilight.
+    "Breeze Twilight": dict(bg="#eff0f1", panel="#e3e5e7", input="#fcfcfc", border="#bcc0c4", text="#31363b", dim="#6e7780",
+                            accent="#3daee9", accent_text="#ffffff", tab_bg="#31363b", tab_text="#bdc3c7", tab_sel_bg="#eff0f1", tab_sel_text="#1d99f3"),
     "Midnight": dict(bg="#14171f", panel="#1c2029", input="#252a36", border="#323847", text="#e8eaf0", dim="#8c93a6",
                      accent="#4aa8ff", accent_text="#06121f"),
 }
@@ -23,10 +28,10 @@ QWidget {{ background:{p['bg']}; color:{p['text']}; }}
 QToolTip {{ background:{p['panel']}; color:{p['text']}; border:1px solid {p['border']}; }}
 QLabel {{ background:transparent; }}
 QTabWidget::pane {{ border:1px solid {p['border']}; background:{p['bg']}; top:-1px; }}
-QTabBar::tab {{ background:{p['panel']}; color:{p['dim']}; padding:7px 16px; border:1px solid {p['border']}; border-bottom:none;
+QTabBar::tab {{ background:{p.get('tab_bg', p['panel'])}; color:{p.get('tab_text', p['dim'])}; padding:7px 16px; border:1px solid {p['border']}; border-bottom:none;
                border-top-left-radius:6px; border-top-right-radius:6px; margin-right:2px; }}
-QTabBar::tab:selected {{ background:{p['bg']}; color:{p['accent']}; border-bottom:2px solid {p['accent']}; }}
-QTabBar::tab:hover:!selected {{ color:{p['text']}; }}
+QTabBar::tab:selected {{ background:{p.get('tab_sel_bg', p['bg'])}; color:{p.get('tab_sel_text', p['accent'])}; border-bottom:2px solid {p['accent']}; }}
+QTabBar::tab:hover:!selected {{ color:{p.get('tab_hover', p['text'])}; }}
 QPushButton {{ background:{p['input']}; color:{p['text']}; border:1px solid {p['border']}; border-radius:6px; padding:6px 12px; }}
 QPushButton:hover {{ border-color:{p['accent']}; }}
 QPushButton:pressed {{ background:{p['accent']}; color:{p['accent_text']}; }}
