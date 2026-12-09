@@ -86,6 +86,7 @@ def main(start_in_tray=False):
     class Win(QMainWindow):
         def __init__(self):
             super().__init__()
+            self.setAttribute(Qt.WA_TranslucentBackground, True)     # set before the first show; never toggled afterwards
             self.setWindowTitle("logi-control"); self.resize(960, 780)
             self.pool = QThreadPool(); self.pool.setMaxThreadCount(1)   # one device operation at a time
             self.devices = []; self.jobs = []; self.busy = 0; self.color = QColor(0, 120, 255); self.mcolor = QColor(0, 120, 255); self.bcolor = QColor(0, 120, 255)
@@ -360,7 +361,8 @@ def main(start_in_tray=False):
             self.opacity = QSlider(Qt.Horizontal); self.opacity.setRange(30, 100); self.opacity.setValue(themes.load_opacity())
             self.opacity_lab = QLabel(f"{self.opacity.value()}%"); self.opacity_lab.setMinimumWidth(40)
             self.opacity.valueChanged.connect(lambda v: self.opacity_lab.setText(f"{v}%"))
-            self.opacity.sliderReleased.connect(self.apply_theme); self.opacity.valueChanged.connect(lambda _v: None if self.opacity.isSliderDown() else self.apply_theme())
+            self.theme_timer = QTimer(self); self.theme_timer.setSingleShot(True); self.theme_timer.timeout.connect(self.apply_theme)
+            self.opacity.valueChanged.connect(lambda _v: self.theme_timer.start(150))     # restyle once the slider pauses, not on every tick
             gl.addWidget(QLabel("Transparency (window opacity)")); gl.addWidget(self.opacity, 1); gl.addWidget(self.opacity_lab); l.addWidget(g)
             g = QGroupBox("Refresh"); gl = QHBoxLayout(g)
             self.poll_sec = QSpinBox(); self.poll_sec.setRange(5, 600); self.poll_sec.setValue(POLL_MS // 1000); self.poll_sec.setSuffix(" s")
@@ -375,18 +377,13 @@ def main(start_in_tray=False):
                         text=hx(pal.ColorRole.WindowText), dim=hx(pal.ColorRole.PlaceholderText), accent=hx(pal.ColorRole.Highlight),
                         accent_text=hx(pal.ColorRole.HighlightedText))
         def apply_theme(self):
-            """Theme colours + window transparency. See-through needs a translucent window, which is only switched on below 100%."""
+            """Theme colours + window transparency. The window is translucent from the start (switching that on a visible window
+            makes it jump and leave ghost frames), so every theme paints its own background, including 'System'."""
             name = self.theme_box.currentText(); pct = self.opacity.value(); themes.save_opacity(pct)
-            pal = themes.THEMES.get(name)
-            if pal is None and pct < 100:
-                pal = self._system_palette()        # System theme + transparency: paint our own (KDE-coloured) backgrounds
-            QApplication.instance().setStyleSheet(themes.build_qss(pal, pct))
-            want = pct < 100
-            if self.testAttribute(Qt.WA_TranslucentBackground) != want:
-                vis = self.isVisible()
-                if vis: self.hide()
-                self.setAttribute(Qt.WA_TranslucentBackground, want)
-                if vis: self.show()
+            pal = themes.THEMES.get(name) or self._system_palette()
+            qss = themes.build_qss(pal, pct)
+            if qss != getattr(self, "_qss", None):
+                self._qss = qss; QApplication.instance().setStyleSheet(qss)
         def show_status(self, st, quiet=False):
             lines = []; kb_line = "Keyboard: not found - tap a key, then Settings > Rescan devices"
             ms_line = "Mouse: not found - move it, then Settings > Rescan devices"

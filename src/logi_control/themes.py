@@ -4,7 +4,7 @@ import json, os
 _PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "ui.json")
 
 THEMES = {
-    "System (follow KDE)": None,
+    "System (follow KDE colours)": None,
     "CachyOS Nord": dict(bg="#2e3440", panel="#3b4252", input="#434c5e", border="#4c566a", text="#eceff4", dim="#9aa5b8",
                          accent="#88c0d0", accent_text="#2e3440"),
     "Emerald": dict(bg="#0d1712", panel="#13241b", input="#1a3326", border="#24493a", text="#e6f4ec", dim="#8fb3a0",
@@ -96,6 +96,8 @@ def _write(**kw):
 
 def load():
     n = _read().get("theme")
+    if n == "System (follow KDE)":          # old name
+        n = "System (follow KDE colours)"
     return n if n in THEMES else DEFAULT
 
 
