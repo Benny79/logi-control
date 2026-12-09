@@ -109,10 +109,16 @@ while ($true) {
     $extra = @($line -split '\s+' | Where-Object { $_ })
   }
   if ($sel.kind -eq 'b' -and $sel.v.Key -eq 'headset') {
-    $lv = Read-Host 'Sidetone 0-100 | sweep | eq flat/bass/fps/moba | eq gains 12 0 0 0 0'
-    if ($lv -eq 'sweep') { $extra = @('sweep') }
-    elseif ($lv -match '^eq\s+(.+)$') { $extra = @('eq', '--extra', $Matches[1]) }
-    else { $extra = @('sidetone', $lv) }
+    Write-Host '  examples:  70 (sidetone) | sweep | eq flat | eq bass | eq fps | eq moba | eq gains 12 0 0 0 0      (Enter alone = back to menu)'
+    while ($true) {
+      $lv = Read-Host 'Headset'
+      if (-not $lv) { break }
+      if ($lv -eq 'sweep') { $hx = @('sweep') }
+      elseif ($lv -match '^eq\s+(.+)$') { $hx = @('eq', '--extra', $Matches[1]) }
+      else { $hx = @('sidetone', $lv) }
+      try { & $py -m logi_control headset @hx } catch { Write-Host $_ -ForegroundColor Red }
+    }
+    continue
   }
   if ($sel.kind -eq 'b' -and $sel.v.Key -eq 'scene') {
     & $py -m logi_control scene list | ForEach-Object { Write-Host "   $_" }
