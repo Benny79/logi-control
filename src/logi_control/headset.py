@@ -48,43 +48,34 @@ def sweep(say=print, levels=(0, 10, 20, 25, 30, 40, 50, 60, 70, 75, 80, 90, 100)
         h.close()
 
 
+PRESETS = {"flat": [0, 0, 0, 0, 0], "bass": [4, 2, 0, 0, 0], "fps": [-1, -1, 4, 3, 2], "moba": [0, 1, 1, 2, 4]}
+
 def eq_names():
-    import json
-    return sorted(json.load(open(_EQ))) if os.path.exists(_EQ) else []
+    return sorted(PRESETS)
 
-_EQ = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "headset_eq.json")
+def parse_eq(text):
+    """'bass' or five whole-dB numbers ('0 1 1 2 4'), bands 80/240/750/2200/6600 Hz."""
+    t = text.replace("gains", "").replace(",", " ").split()
+    if len(t) == 1 and t[0].lower() in PRESETS:
+        return list(PRESETS[t[0].lower()])
+    try:
+        g = [int(x) for x in t]
+    except ValueError:
+        raise ValueError("EQ: a preset (%s) or five numbers like 0 1 1 2 4 (bands 80/240/750/2200/6600 Hz, -12..12 dB)" % ", ".join(eq_names()))
+    if len(g) != 5 or any(not -12 <= x <= 12 for x in g):
+        raise ValueError("EQ needs five numbers between -12 and 12 (80/240/750/2200/6600 Hz)")
+    return g
 
-def set_eq(name, say=print):
-    """Replays a whole EQ frame G HUB sent for a preset (5 reports: four 0x3d chunks + one 0x15 end chunk)."""
-    import json
-    frames = json.load(open(_EQ)).get(name)
-    if not frames:
-        raise ValueError("unknown EQ preset '%s' (known: %s)" % (name, ", ".join(eq_names())))
+def set_eq(text, say=print):
+    """Builds the full EQ frame (filter coefficients included) for the gains and sends it, like G HUB does."""
+    from . import eq
+    gains = parse_eq(text)
+    frames = eq.build(gains)
     h = open_headset()
     try:
         for i, fr in enumerate(frames, 1):
-            say(f"  [{i}/{len(frames)}] [{'#' * i}{'.' * (len(frames) - i)}] sending EQ chunk")
-            h.write(bytes.fromhex(fr))
-            time.sleep(0.05)
-        _log(f"eq {name}: sent {len(frames)} reports")
-    finally:
-        h.close()
-
-
-def set_eq_gains(gains, say=print):
-    """EXPERIMENT: sends the flat frame with only the five gain bytes (80/240/750/2200/6600 Hz, whole dB, -12..12)
-    changed and the filter coefficients left as in 'flat'. Tests whether the headset follows the gain bytes alone."""
-    import json
-    if len(gains) != 5 or any(not -12 <= g <= 12 for g in gains):
-        raise ValueError("give 5 gains between -12 and 12, e.g. 12 0 0 0 0")
-    frames = [bytearray.fromhex(f) for f in json.load(open(_EQ))["flat"]]
-    for i, g in enumerate(gains):
-        frames[0][14 + 4 * i] = g & 0xFF
-    h = open_headset()
-    try:
-        for i, fr in enumerate(frames, 1):
-            say(f"  [{i}/{len(frames)}] [{'#' * i}{'.' * (len(frames) - i)}] sending EQ chunk")
-            h.write(bytes(fr)); time.sleep(0.05)
-        _log(f"eqgain {gains}: sent {len(frames)} reports")
+            say(f"  [{i}/{len(frames)}] [{'#' * i}{'.' * (len(frames) - i)}] EQ {gains}")
+            h.write(fr); time.sleep(0.05)
+        _log(f"eq {gains}: sent {len(frames)} reports")
     finally:
         h.close()
