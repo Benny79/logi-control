@@ -59,6 +59,7 @@ cd ~/logi-control
 ./run.sh audio status      # what it sees
 ./run.sh audio toggle      # switch now
 ./run.sh audio watch       # auto-switch when the headset powers on/off (Ctrl+C stops)
+./run.sh audio install-service   # run the watcher in the background at every login (remove-service undoes it)
 ./run.sh audio config      # writes audio.json with the settings to edit (device names, sounds, delays)
 ```
 

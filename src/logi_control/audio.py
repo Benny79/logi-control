@@ -194,11 +194,13 @@ def watch(cfg, say=print, stop=lambda: False):
     while not stop():
         state, detail = query_power()
         i += 1
-        sys.stderr.write(f"\r  [{spin[i % 4]}] headset: {detail:<48}")
-        sys.stderr.flush()
+        if sys.stderr.isatty():
+            sys.stderr.write(f"\r  [{spin[i % 4]}] headset: {detail:<48}")
+            sys.stderr.flush()
         act = auto.feed(state, time.monotonic()) if cfg["auto_switch"] else None
         if act:
-            sys.stderr.write("\n")
+            if sys.stderr.isatty():
+                sys.stderr.write("\n")
             hs, sp = find_devices(list_sinks(), cfg)
             target = hs if act == "on" else sp
             if target is None:
@@ -206,3 +208,44 @@ def watch(cfg, say=print, stop=lambda: False):
             else:
                 switch_to(target, hs, cfg, say)
         time.sleep(cfg["poll_seconds"])
+
+
+SERVICE = """[Unit]
+Description=logi-control audio auto-switch (headset <-> speakers)
+
+[Service]
+WorkingDirectory={root}
+Environment=PYTHONPATH={root}/src
+ExecStart={root}/.venv/bin/python -m logi_control audio watch
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
+"""
+
+
+def install_service(say=print):
+    """Install + start a systemd user service so the watcher runs at login."""
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    d = os.path.expanduser("~/.config/systemd/user")
+    steps = ["write service file", "reload systemd", "enable and start"]
+    say(f"[1/3] [#..] {steps[0]}")
+    os.makedirs(d, exist_ok=True)
+    path = os.path.join(d, "logi-audio.service")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(SERVICE.format(root=root))
+    say(f"[2/3] [##.] {steps[1]}")
+    subprocess.run(["systemctl", "--user", "daemon-reload"], check=True)
+    say(f"[3/3] [###] {steps[2]}")
+    subprocess.run(["systemctl", "--user", "enable", "--now", "logi-audio.service"], check=True)
+    say("Done. Check it with:  systemctl --user status logi-audio   (logs: journalctl --user -u logi-audio -f)")
+
+
+def remove_service(say=print):
+    subprocess.run(["systemctl", "--user", "disable", "--now", "logi-audio.service"])
+    path = os.path.expanduser("~/.config/systemd/user/logi-audio.service")
+    if os.path.exists(path):
+        os.remove(path)
+    subprocess.run(["systemctl", "--user", "daemon-reload"])
+    say("Removed the audio auto-switch service.")

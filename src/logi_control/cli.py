@@ -57,7 +57,9 @@ def main(argv=None):
             if args.action == "status": au.status(cfg, say2)
             elif args.action == "toggle": au.toggle(cfg, say2)
             elif args.action == "watch": au.watch(cfg, say2)
-            else: sys.exit("usage: audio status | toggle | watch | config")
+            elif args.action == "install-service": au.install_service(say2)
+            elif args.action == "remove-service": au.remove_service(say2)
+            else: sys.exit("usage: audio status | toggle | watch | config | install-service | remove-service")
         except KeyboardInterrupt: say2("\nStopped.")
         except (RuntimeError, OSError, ValueError) as e: sys.exit(f"error (audio): {e}")
         return
