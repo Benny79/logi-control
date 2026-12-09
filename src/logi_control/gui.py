@@ -356,14 +356,37 @@ def main(start_in_tray=False):
             g = QGroupBox("Appearance"); gl = QHBoxLayout(g)
             self.theme_box = QComboBox(); self.theme_box.addItems(list(themes.THEMES)); self.theme_box.setCurrentText(themes.load())
             self.theme_box.currentTextChanged.connect(self.set_theme)
-            gl.addWidget(QLabel("Theme")); gl.addWidget(self.theme_box, 1); l.addWidget(g)
+            gl.addWidget(QLabel("Theme")); gl.addWidget(self.theme_box, 1)
+            self.opacity = QSlider(Qt.Horizontal); self.opacity.setRange(30, 100); self.opacity.setValue(themes.load_opacity())
+            self.opacity_lab = QLabel(f"{self.opacity.value()}%"); self.opacity_lab.setMinimumWidth(40)
+            self.opacity.valueChanged.connect(lambda v: self.opacity_lab.setText(f"{v}%"))
+            self.opacity.sliderReleased.connect(self.apply_theme); self.opacity.valueChanged.connect(lambda _v: None if self.opacity.isSliderDown() else self.apply_theme())
+            gl.addWidget(QLabel("Transparency (window opacity)")); gl.addWidget(self.opacity, 1); gl.addWidget(self.opacity_lab); l.addWidget(g)
             g = QGroupBox("Refresh"); gl = QHBoxLayout(g)
             self.poll_sec = QSpinBox(); self.poll_sec.setRange(5, 600); self.poll_sec.setValue(POLL_MS // 1000); self.poll_sec.setSuffix(" s")
             self.poll_sec.valueChanged.connect(lambda v: self.poll_timer.start(v * 1000))
             gl.addWidget(QLabel("Re-read battery, DPI and polling rate every")); gl.addWidget(self.poll_sec); gl.addStretch(1); l.addWidget(g)
             l.addStretch(1)
         def set_theme(self, name):
-            QApplication.instance().setStyleSheet(themes.build_qss(themes.THEMES.get(name))); themes.save(name)
+            themes.save(name); self.apply_theme()
+        def _system_palette(self):
+            pal = QApplication.palette(); hx = lambda role: pal.color(role).name()
+            return dict(bg=hx(pal.ColorRole.Window), panel=hx(pal.ColorRole.Button), input=hx(pal.ColorRole.Base), border=hx(pal.ColorRole.Mid),
+                        text=hx(pal.ColorRole.WindowText), dim=hx(pal.ColorRole.PlaceholderText), accent=hx(pal.ColorRole.Highlight),
+                        accent_text=hx(pal.ColorRole.HighlightedText))
+        def apply_theme(self):
+            """Theme colours + window transparency. See-through needs a translucent window, which is only switched on below 100%."""
+            name = self.theme_box.currentText(); pct = self.opacity.value(); themes.save_opacity(pct)
+            pal = themes.THEMES.get(name)
+            if pal is None and pct < 100:
+                pal = self._system_palette()        # System theme + transparency: paint our own (KDE-coloured) backgrounds
+            QApplication.instance().setStyleSheet(themes.build_qss(pal, pct))
+            want = pct < 100
+            if self.testAttribute(Qt.WA_TranslucentBackground) != want:
+                vis = self.isVisible()
+                if vis: self.hide()
+                self.setAttribute(Qt.WA_TranslucentBackground, want)
+                if vis: self.show()
         def show_status(self, st, quiet=False):
             lines = []; kb_line = "Keyboard: not found - tap a key, then Settings > Rescan devices"
             ms_line = "Mouse: not found - move it, then Settings > Rescan devices"
@@ -427,8 +450,8 @@ def main(start_in_tray=False):
 
     app = QApplication.instance() or QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
-    app.setStyleSheet(themes.build_qss(themes.THEMES.get(themes.load())))
     w = Win()
+    w.apply_theme()
     if not (start_in_tray and w.tray.available):
         w.show()
     return app.exec()

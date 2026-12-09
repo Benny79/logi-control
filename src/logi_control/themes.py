@@ -20,11 +20,28 @@ THEMES = {
 DEFAULT = "CachyOS Nord"
 
 
-def build_qss(p):
+def _rgba(hexcol, alpha):
+    """Same colour with the given opacity (percent). Fully opaque colours stay plain hex."""
+    if alpha >= 100:
+        return hexcol
+    h = hexcol.lstrip("#")
+    r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+    return f"rgba({r},{g},{b},{round(alpha * 2.55)})"
+
+
+def build_qss(p, alpha=100):
+    """p = colour dict, alpha = background opacity in percent (text stays solid)."""
     if not p:
         return ""
+    p = dict(p)
+    for k in ("bg", "panel", "input", "tab_bg", "tab_sel_bg"):
+        if k in p:
+            p[k] = _rgba(p[k], alpha)
     return f"""
-QWidget {{ background:{p['bg']}; color:{p['text']}; }}
+QWidget {{ color:{p['text']}; }}
+QMainWindow, QDialog {{ background:{p['bg']}; }}
+QMenu {{ background:{p['panel']}; color:{p['text']}; border:1px solid {p['border']}; }}
+QMenu::item:selected {{ background:{p['accent']}; color:{p['accent_text']}; }}
 QToolTip {{ background:{p['panel']}; color:{p['text']}; border:1px solid {p['border']}; }}
 QLabel {{ background:transparent; }}
 QTabWidget::pane {{ border:1px solid {p['border']}; background:{p['bg']}; top:-1px; }}
@@ -59,18 +76,39 @@ QScrollBar::add-line, QScrollBar::sub-line {{ height:0; width:0; }}
 """
 
 
-def load():
+def _read():
     try:
         with open(_PATH, encoding="utf-8") as f:
-            n = json.load(f).get("theme")
-        return n if n in THEMES else DEFAULT
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
     except (OSError, ValueError):
-        return DEFAULT
+        return {}
+
+
+def _write(**kw):
+    d = _read(); d.update(kw)
+    try:
+        with open(_PATH, "w", encoding="utf-8") as f:
+            json.dump(d, f)
+    except OSError:
+        pass
+
+
+def load():
+    n = _read().get("theme")
+    return n if n in THEMES else DEFAULT
 
 
 def save(name):
+    _write(theme=name)
+
+
+def load_opacity():
     try:
-        with open(_PATH, "w", encoding="utf-8") as f:
-            json.dump({"theme": name}, f)
-    except OSError:
-        pass
+        return max(30, min(100, int(_read().get("opacity", 100))))
+    except (TypeError, ValueError):
+        return 100
+
+
+def save_opacity(pct):
+    _write(opacity=int(pct))
