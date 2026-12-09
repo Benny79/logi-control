@@ -109,8 +109,8 @@ while ($true) {
     $extra = @($line -split '\s+' | Where-Object { $_ })
   }
   if ($sel.kind -eq 'b' -and $sel.v.Key -eq 'headset') {
-    $lv = Read-Host 'Sidetone level 0-100'
-    $extra = @('sidetone', $lv)
+    $lv = Read-Host 'Sidetone level 0-100, or type sweep'
+    if ($lv -eq 'sweep') { $extra = @('sweep') } else { $extra = @('sidetone', $lv) }
   }
   if ($sel.kind -eq 'b' -and $sel.v.Key -eq 'scene') {
     & $py -m logi_control scene list | ForEach-Object { Write-Host "   $_" }

@@ -43,8 +43,13 @@ def main(argv=None):
     args = ap.parse_args(argv)
     if args.cmd == "headset":
         from . import headset as hs
-        if args.action != "sidetone" or args.value is None: sys.exit("usage: headset sidetone LEVEL")
-        try: hs.set_sidetone(args.value, lambda m: print(m, file=sys.stderr, flush=True))
+        say2 = lambda m: print(m, file=sys.stderr, flush=True)
+        if args.action == "sweep":
+            try: hs.sweep(say2)
+            except (RuntimeError, OSError) as e: sys.exit(f"error (headset): {e}")
+            say2("Sweep done. Tell Claude which levels you could hear."); return
+        if args.action != "sidetone" or args.value is None: sys.exit("usage: headset sidetone LEVEL | headset sweep")
+        try: hs.set_sidetone(args.value, say2)
         except (RuntimeError, ValueError, OSError) as e: sys.exit(f"error (headset): {e}")
         print("Done.", file=sys.stderr); return
     if args.cmd == "scene" and args.action == "list":

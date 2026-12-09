@@ -1,6 +1,12 @@
 """PRO X 2 (046D:0AF7). Protocol seen in a G HUB capture: output report 0x51, 63 data bytes, on the vendor interface (usage page 0xFFA0).
 Sidetone: 0a 00 03 1a 00 05 00 07 1a 01 <level 0-100>   (levels 0x64 and 0x00 observed)"""
-import hid
+import hid, os, time
+
+LOG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "logs", "headset.log")
+
+def _log(msg):
+    os.makedirs(os.path.dirname(LOG), exist_ok=True)
+    with open(LOG, "a") as f: f.write(time.strftime("%H:%M:%S ") + msg + "\n")
 
 VID, PID, PAGE = 0x046D, 0x0AF7, 0xFFA0
 
@@ -23,6 +29,20 @@ def set_sidetone(level, say=print):
         say(f"  sending sidetone {level}...")
         r = send(h, bytes.fromhex("0a0003 1a00 0500 071a01".replace(" ", "")) + bytes([level]))
         say(f"  reply: {r.hex() or '(none)'}")
+        _log(f"sidetone {level}: reply {r.hex() or '(none)'}")
         return r
+    finally:
+        h.close()
+
+
+def sweep(say=print, levels=(0, 10, 20, 25, 30, 40, 50, 60, 70, 75, 80, 90, 100), pause=3.0):
+    """Sends each level, pausing so you can listen; logs every reply."""
+    h = open_headset()
+    try:
+        for i, lv in enumerate(levels, 1):
+            r = send(h, bytes.fromhex("0a00031a000500071a01") + bytes([lv]))
+            say(f"[{i}/{len(levels)}] [{'#' * i}{'.' * (len(levels) - i)}] sidetone {lv}: reply {r.hex() or '(none)'}")
+            _log(f"sweep {lv}: reply {r.hex() or '(none)'}")
+            time.sleep(pause)
     finally:
         h.close()
