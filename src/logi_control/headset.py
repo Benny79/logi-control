@@ -46,3 +46,26 @@ def sweep(say=print, levels=(0, 10, 20, 25, 30, 40, 50, 60, 70, 75, 80, 90, 100)
             time.sleep(pause)
     finally:
         h.close()
+
+
+def eq_names():
+    import json
+    return sorted(json.load(open(_EQ))) if os.path.exists(_EQ) else []
+
+_EQ = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "headset_eq.json")
+
+def set_eq(name, say=print):
+    """Replays a whole EQ frame G HUB sent for a preset (5 reports: four 0x3d chunks + one 0x15 end chunk)."""
+    import json
+    frames = json.load(open(_EQ)).get(name)
+    if not frames:
+        raise ValueError("unknown EQ preset '%s' (known: %s)" % (name, ", ".join(eq_names())))
+    h = open_headset()
+    try:
+        for i, fr in enumerate(frames, 1):
+            say(f"  [{i}/{len(frames)}] [{'#' * i}{'.' * (len(frames) - i)}] sending EQ chunk")
+            h.write(bytes.fromhex(fr))
+            time.sleep(0.05)
+        _log(f"eq {name}: sent {len(frames)} reports")
+    finally:
+        h.close()

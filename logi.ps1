@@ -51,7 +51,7 @@ $builtin = @(
   @{ Key='dpi';    Desc='Mouse DPI';                      Args=@('dpi') },
   @{ Key='rate';   Desc='Mouse polling rate';         Args=@('rate') },
   @{ Key='light';  Desc='Lighting (keyboard or mouse)';   Args=@('light') },
-  @{ Key='headset'; Desc='Headset sidetone (experimental)';   Args=@('headset') },
+  @{ Key='headset'; Desc='Headset sidetone and EQ presets';   Args=@('headset') },
   @{ Key='scene';  Desc='Apply a lighting scene to everything';   Args=@('scene') }
 )
 
@@ -109,8 +109,10 @@ while ($true) {
     $extra = @($line -split '\s+' | Where-Object { $_ })
   }
   if ($sel.kind -eq 'b' -and $sel.v.Key -eq 'headset') {
-    $lv = Read-Host 'Sidetone level 0-100, or type sweep'
-    if ($lv -eq 'sweep') { $extra = @('sweep') } else { $extra = @('sidetone', $lv) }
+    $lv = Read-Host 'Sidetone 0-100 | sweep | eq flat/bass/fps/moba'
+    if ($lv -eq 'sweep') { $extra = @('sweep') }
+    elseif ($lv -match '^eq\s+(\w+)$') { $extra = @('eq', '--extra', $Matches[1]) }
+    else { $extra = @('sidetone', $lv) }
   }
   if ($sel.kind -eq 'b' -and $sel.v.Key -eq 'scene') {
     & $py -m logi_control scene list | ForEach-Object { Write-Host "   $_" }
