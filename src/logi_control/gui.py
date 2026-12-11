@@ -19,7 +19,8 @@ def main(start_in_tray=False):
     _need_qt()
     from PySide6.QtCore import Qt, QObject, QRunnable, QThreadPool, Signal, QTimer
     from PySide6.QtGui import QColor, QPainter, QPen, QFont, QPalette
-    from PySide6.QtCore import QRectF
+    from PySide6.QtCore import QRectF, QPointF, QSocketNotifier, QUrl
+    from PySide6.QtGui import QDesktopServices
     from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QTabWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel,
                                    QPushButton, QSlider, QSpinBox, QComboBox, QColorDialog, QListWidget, QProgressBar,
                                    QPlainTextEdit, QGroupBox, QCheckBox, QLineEdit, QMessageBox, QInputDialog, QListWidgetItem)
@@ -27,7 +28,7 @@ def main(start_in_tray=False):
     from .cli import status as read_status
     from .keyboard_layout import KEYS, NAME_OF
     from .hidpp import open_devices
-    from . import themes
+    from . import themes, gamepad as gp
     from .audio_gui import AudioPanel, UpdateBar, Tray, Work
 
     class Sig(QObject):
@@ -83,6 +84,56 @@ def main(start_in_tray=False):
                 if kid is not None and kid not in self.selected:
                     self.selected.add(kid); self.update(); self.changed.emit(); self.clicked.emit(kid)
 
+    class PadWidget(QWidget):
+        """Live picture of an Xbox-style pad: sticks, triggers, d-pad and buttons. reader = gamepad.Reader or None."""
+        LIT = QColor(31, 209, 122); DARK = QColor(45, 45, 50); EDGE = QColor(110, 110, 120)
+        FACE = {"A": QColor(96, 176, 66), "B": QColor(214, 64, 52), "X": QColor(56, 120, 214), "Y": QColor(232, 186, 48)}
+        def __init__(self):
+            super().__init__(); self.reader = None; self.setMinimumSize(620, 300)
+        def _btn(self, p, r, name, round_=True):
+            on = bool(self.reader and self.reader.buttons.get(name))
+            col = (self.FACE.get(name, self.LIT) if on else self.DARK)
+            p.setBrush(col); p.setPen(QPen(self.FACE.get(name, self.EDGE), 2))
+            p.drawEllipse(r) if round_ else p.drawRoundedRect(r, 6, 6)
+            p.setPen(QColor("black") if on else QColor("white")); p.drawText(r, Qt.AlignCenter, name)
+        def _stick(self, p, cx, cy, rad, xa, ya, click):
+            p.setBrush(self.DARK); p.setPen(QPen(self.EDGE, 2)); p.drawEllipse(QPointF(cx, cy), rad, rad)
+            x = self.reader.norm(xa) if self.reader else 0; y = self.reader.norm(ya) if self.reader else 0
+            on = bool(self.reader and self.reader.buttons.get(click))
+            p.setBrush(self.LIT if on else QColor(150, 150, 160)); p.setPen(Qt.NoPen)
+            p.drawEllipse(QPointF(cx + x * rad * 0.75, cy + y * rad * 0.75), rad * 0.28, rad * 0.28)
+            p.setPen(QColor("white")); p.drawText(QRectF(cx - rad, cy + rad + 2, rad * 2, 18), Qt.AlignCenter, f"{click}  {x:+.2f} {y:+.2f}")
+        def _trigger(self, p, r, axis):
+            v = self.reader.norm(axis) if self.reader else 0
+            p.setBrush(self.DARK); p.setPen(QPen(self.EDGE, 2)); p.drawRoundedRect(r, 4, 4)
+            fill = QRectF(r.x(), r.bottom() - r.height() * v, r.width(), r.height() * v)
+            p.setBrush(self.LIT); p.setPen(Qt.NoPen); p.drawRoundedRect(fill, 4, 4)
+            p.setPen(QColor("white")); p.drawText(QRectF(r.x() - 10, r.bottom() + 2, r.width() + 20, 18), Qt.AlignCenter, f"{axis} {v:.0%}")
+        def paintEvent(self, _e):
+            p = QPainter(self); p.setRenderHint(QPainter.Antialiasing)
+            s = min(self.width() / 640, self.height() / 320)
+            p.translate((self.width() - 640 * s) / 2, (self.height() - 320 * s) / 2); p.scale(s, s); p.translate(10, 10)
+            f = QFont(); f.setPixelSize(12); f.setBold(True); p.setFont(f)
+            p.setBrush(QColor(22, 22, 26)); p.setPen(Qt.NoPen); p.drawRoundedRect(QRectF(-10, -10, 640, 320), 12, 12)   # own backdrop: readable on light themes
+            p.setBrush(QColor(30, 30, 34)); p.setPen(QPen(self.EDGE, 2)); p.drawRoundedRect(QRectF(60, 50, 500, 230), 60, 60)
+            self._trigger(p, QRectF(20, 40, 26, 110), "LT"); self._trigger(p, QRectF(574, 40, 26, 110), "RT")
+            self._btn(p, QRectF(110, 18, 90, 26), "LB", False); self._btn(p, QRectF(420, 18, 90, 26), "RB", False)
+            self._stick(p, 170, 130, 42, "LX", "LY", "LS"); self._stick(p, 380, 205, 42, "RX", "RY", "RS")
+            hx = self.reader.norm("HatX") if self.reader else 0; hy = self.reader.norm("HatY") if self.reader else 0
+            for dx, dy, lab in ((0, -1, "^"), (0, 1, "v"), (-1, 0, "<"), (1, 0, ">")):
+                on = (dx and round(hx) == dx) or (dy and round(hy) == dy)
+                r = QRectF(240 + dx * 28 - 13, 205 + dy * 28 - 13, 26, 26)
+                p.setBrush(self.LIT if on else self.DARK); p.setPen(QPen(self.EDGE, 2)); p.drawRoundedRect(r, 4, 4)
+                p.setPen(QColor("black") if on else QColor("white")); p.drawText(r, Qt.AlignCenter, lab)
+            for name, x, y in (("Y", 470, 90), ("X", 435, 125), ("B", 505, 125), ("A", 470, 160)):
+                self._btn(p, QRectF(x - 16, y - 16, 32, 32), name)
+            for name, x in (("View", 255), ("Xbox", 310), ("Menu", 365)):
+                self._btn(p, QRectF(x - 24, 95, 48, 30), name, False)
+            self._btn(p, QRectF(286, 135, 48, 24), "Share", False)      # Series X|S pads; older pads just never light it
+            if not self.reader:
+                p.setPen(QColor(200, 200, 210)); p.drawText(QRectF(60, 281, 500, 19), Qt.AlignCenter, "No controller open")
+            p.end()
+
     class Win(QMainWindow):
         def __init__(self):
             super().__init__()
@@ -97,7 +148,7 @@ def main(start_in_tray=False):
             row = QHBoxLayout(); self.status = QLabel("Starting..."); self.bar = QProgressBar(); self.bar.setMaximumHeight(14)
             self.bar.setRange(0, 1); self.bar.setValue(0); self.bar.setTextVisible(False)
             row.addWidget(self.status, 1); row.addWidget(self.bar, 1); v.addLayout(row)
-            self._keyboard_tab(); self._mouse_tab(); self._headset_tab(); self._scenes_tab()
+            self._keyboard_tab(); self._mouse_tab(); self._headset_tab(); self._scenes_tab(); self._controller_tab()
             # audio switcher tab (its watcher keeps running while the window is hidden in the tray)
             self.awork = Work(); self.audio = AudioPanel(self.awork); self.tabs.addTab(self.audio, "Audio")
             self._settings_tab()
@@ -355,6 +406,73 @@ def main(start_in_tray=False):
             if not n: return
             rgb = self._rgb(self.bcolor)
             sc.save_scene(n, {"keyboard": {"rgb": rgb}, "mouse": {"rgb": rgb}}); self.sname.clear(); self.reload_scenes()
+
+        # ---- controller tab: Xbox-style pads (status, live input test, read-only diagnostic) ----
+        def _controller_tab(self):
+            w = QWidget(); l = QVBoxLayout(w); self.ctl_tab = w; self.tabs.addTab(w, "Controller")
+            g = QGroupBox("Connected controllers"); gl = QVBoxLayout(g)
+            row = QHBoxLayout(); self.pad_box = QComboBox(); self.pad_box.currentIndexChanged.connect(self.pad_open)
+            row.addWidget(self.pad_box, 1)
+            b = QPushButton("Refresh"); b.clicked.connect(self.pad_refresh); row.addWidget(b); gl.addLayout(row)
+            self.pad_info = QLabel(""); self.pad_info.setTextInteractionFlags(Qt.TextSelectableByMouse); self.pad_info.setWordWrap(True)
+            gl.addWidget(self.pad_info); l.addWidget(g)
+            g = QGroupBox("Live test - press buttons and move the sticks"); gl = QVBoxLayout(g)
+            self.pad_view = PadWidget(); gl.addWidget(self.pad_view); l.addWidget(g, 1)
+            row = QHBoxLayout()
+            b = QPushButton("Run diagnostic"); b.clicked.connect(self.pad_diag); b.setEnabled(gp.supported()); row.addWidget(b)
+            b = QPushButton("Open diagnostic log"); b.clicked.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(gp.DIAG_LOG)))
+            row.addWidget(b); row.addStretch(1); l.addLayout(row)
+            self.pads = []; self.pad_reader = None; self.pad_note = None
+            self.pad_timer = QTimer(self); self.pad_timer.timeout.connect(self.pad_refresh)
+            self.tabs.currentChanged.connect(self.pad_tab_changed)
+        def pad_tab_changed(self, _i):
+            """Only hold the controller open while its tab is showing; check for plug/unplug every 3 s meanwhile."""
+            if self.tabs.currentWidget() is self.ctl_tab:
+                self.pad_refresh(); self.pad_timer.start(3000)
+            else:
+                self.pad_timer.stop(); self.pad_close()
+        def pad_refresh(self):
+            pads = gp.find_pads()
+            if [p["event"] for p in pads] != [p["event"] for p in self.pads]:
+                self.pads = pads
+                self.pad_box.blockSignals(True); self.pad_box.clear()
+                for p in pads: self.pad_box.addItem(f"{p['name']}  ({p['usb_id']})", p["event"])
+                if not pads: self.pad_box.addItem("No controller found")
+                self.pad_box.blockSignals(False); self.pad_open()
+            self.pad_show_info()
+        def pad_show_info(self):
+            i = self.pad_box.currentIndex(); lines = []
+            if 0 <= i < len(self.pads):
+                p = self.pads[i]
+                lines.append(f"{p['maker']}  -  USB ID {p['usb_id']}  -  driver: {p['driver'] or 'unknown'}  -  {p['event']}, {p['js']}")
+                lines.append("Input: reading live" if self.pad_reader else "Input: not readable")
+            lines += gp.hints(self.pads)
+            if self.pad_note: lines.append(self.pad_note)
+            self.pad_info.setText("\n".join(lines))
+        def pad_open(self, _i=None):
+            self.pad_close(); self.pad_note = None
+            ev = self.pad_box.currentData()
+            if ev:
+                try:
+                    self.pad_reader = gp.Reader(ev)
+                    self.pad_sn = QSocketNotifier(self.pad_reader.fileno(), QSocketNotifier.Read, self)
+                    self.pad_sn.activated.connect(self.pad_read)
+                except OSError as e:
+                    self.pad_reader = None; self.pad_note = f"Could not open {ev}: {e.strerror}"
+            self.pad_view.reader = self.pad_reader; self.pad_view.update(); self.pad_show_info()
+        def pad_read(self, *_a):
+            try:
+                if self.pad_reader.read(): self.pad_view.update()
+            except OSError:          # unplugged mid-read: drop it and look again
+                self.pad_close(); self.pads = []; self.pad_refresh()
+        def pad_close(self):
+            sn = getattr(self, "pad_sn", None)
+            if sn: sn.setEnabled(False); sn.deleteLater(); self.pad_sn = None
+            if self.pad_reader: self.pad_reader.close(); self.pad_reader = None
+            self.pad_view.reader = None; self.pad_view.update()
+        def pad_diag(self):
+            self.run("Controller diagnostic", lambda log: gp.run_diagnostic(log),
+                     lambda path: self.say(f"Controller diagnostic log: {path}  (Controller > Open diagnostic log)"))
 
         # ---- settings tab: device list, rescan, refresh interval ----
         def _settings_tab(self):

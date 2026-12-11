@@ -73,8 +73,12 @@ Same hidraw udev rule as the rest (`./run.sh install-udev`).
 
 After the first full scan the app remembers each device's slot and feature indices (`devices.json`), so later starts only ping those slots (about a second). If a device doesn't answer, or its firmware changed, it falls back to the full scan; **Rescan devices** always does the full scan.
 While open, the window re-reads battery, DPI and polling rate from the devices every 20 s (and right after each Set), so the numbers stay correct.
-The main window (`./run.sh gui`) has the tabs **Keyboard | Mouse | Headset | Scenes | Audio | Settings**. Keyboard and Mouse each hold their own lighting (and the mouse's DPI/polling); **Scenes** holds saved scenes plus the keyboard + mouse combos; **Settings** has the device list, Rescan devices and the refresh interval. It also has an **Update** button, and a tray icon (`./run.sh gui --tray` starts it hidden).
+The main window (`./run.sh gui`) has the tabs **Keyboard | Mouse | Headset | Scenes | Controller | Audio | Settings**. Keyboard and Mouse each hold their own lighting (and the mouse's DPI/polling); **Scenes** holds saved scenes plus the keyboard + mouse combos; **Settings** has the device list, Rescan devices and the refresh interval. It also has an **Update** button, and a tray icon (`./run.sh gui --tray` starts it hidden).
 The Keyboard tab's key preview shows the last colours sent from logi-control and follows changes made by the command line or scenes. When the keyboard is handed back to its own memory or an effect is running, the colours are unknown and the preview goes dark.
+
+The **Controller** tab lists Xbox-style game controllers (maker, USB ID, kernel driver, `/dev/input` nodes), shows a live picture of the
+sticks, triggers, d-pad and buttons, and has **Run diagnostic** (runs the read-only `controller-debug.fish`, log in
+`logs/controller-debug.log`) and **Open diagnostic log**. The live view is Linux-only; it reads the pad only while the tab is open.
 On Arch/CachyOS, `./run.sh native-qt` swaps the pip PySide6 for the system one, so the **System** theme uses your real KDE widget style (Breeze, Kvantum, ...) and colours. It asks before running sudo.
 **Settings > Appearance > Theme** switches the window between System (follows KDE), CachyOS Nord (default), Emerald, Breeze Dark, Breeze Twilight and Midnight; the choice is saved in `ui.json`. The **Window opacity** slider makes the window background see-through (0% = the most see-through, 100% = solid); text stays solid.
 The tray icon is a "G" in the keyboard's majority colour, based on the last lighting set through logi-control (saved in `state.json`; the keyboard cannot be asked for its colours).
