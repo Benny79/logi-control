@@ -20,7 +20,7 @@ def main(start_in_tray=False):
     from PySide6.QtCore import Qt, QObject, QRunnable, QThreadPool, Signal, QTimer
     from PySide6.QtGui import QColor, QPainter, QPen, QFont, QPalette
     from PySide6.QtCore import QRectF, QPointF, QSocketNotifier, QUrl
-    from PySide6.QtGui import QDesktopServices
+    from PySide6.QtGui import QDesktopServices, QPainterPath
     from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QTabWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel,
                                    QPushButton, QSlider, QSpinBox, QComboBox, QColorDialog, QListWidget, QProgressBar,
                                    QPlainTextEdit, QGroupBox, QCheckBox, QLineEdit, QMessageBox, QInputDialog, QListWidgetItem)
@@ -104,34 +104,49 @@ def main(start_in_tray=False):
             p.drawEllipse(QPointF(cx + x * rad * 0.75, cy + y * rad * 0.75), rad * 0.28, rad * 0.28)
             p.setPen(QColor("white")); p.drawText(QRectF(cx - rad, cy + rad + 2, rad * 2, 18), Qt.AlignCenter, f"{click}  {x:+.2f} {y:+.2f}")
         def _trigger(self, p, r, axis):
+            """Horizontal bar above the bumper; fills left to right as the trigger is pulled."""
             v = self.reader.norm(axis) if self.reader else 0
-            p.setBrush(self.DARK); p.setPen(QPen(self.EDGE, 2)); p.drawRoundedRect(r, 4, 4)
-            fill = QRectF(r.x(), r.bottom() - r.height() * v, r.width(), r.height() * v)
-            p.setBrush(self.LIT); p.setPen(Qt.NoPen); p.drawRoundedRect(fill, 4, 4)
-            p.setPen(QColor("white")); p.drawText(QRectF(r.x() - 10, r.bottom() + 2, r.width() + 20, 18), Qt.AlignCenter, f"{axis} {v:.0%}")
+            p.setBrush(self.DARK); p.setPen(QPen(self.EDGE, 2)); p.drawRoundedRect(r, 6, 6)
+            if v > 0:
+                p.setBrush(self.LIT); p.setPen(Qt.NoPen); p.drawRoundedRect(QRectF(r.x(), r.y(), r.width() * v, r.height()), 6, 6)
+            p.setPen(QColor("black") if v > 0.5 else QColor("white")); p.drawText(r, Qt.AlignCenter, f"{axis} {v:.0%}")
+        @staticmethod
+        def _body():
+            """Xbox-style outline: wide top, two grips, a curved gap between them (drawn in a 620 x 300 box, centre x = 310)."""
+            b = QPainterPath(); b.moveTo(150, 52)
+            b.cubicTo(250, 40, 370, 40, 470, 52)                                  # top edge
+            b.cubicTo(540, 58, 575, 110, 585, 170)                                # right shoulder
+            b.cubicTo(598, 240, 590, 290, 545, 300)                               # right grip
+            b.cubicTo(505, 308, 480, 290, 455, 265)
+            b.cubicTo(420, 265, 200, 265, 165, 265)                               # gap between the grips
+            b.cubicTo(140, 290, 115, 308, 75, 300)                                # left grip
+            b.cubicTo(30, 290, 22, 240, 35, 170)
+            b.cubicTo(45, 110, 80, 58, 150, 52)                                   # left shoulder
+            b.closeSubpath(); return b
         def paintEvent(self, _e):
             p = QPainter(self); p.setRenderHint(QPainter.Antialiasing)
             s = min(self.width() / 640, self.height() / 320)
             p.translate((self.width() - 640 * s) / 2, (self.height() - 320 * s) / 2); p.scale(s, s); p.translate(10, 10)
             f = QFont(); f.setPixelSize(12); f.setBold(True); p.setFont(f)
             p.setBrush(QColor(22, 22, 26)); p.setPen(Qt.NoPen); p.drawRoundedRect(QRectF(-10, -10, 640, 320), 12, 12)   # own backdrop: readable on light themes
-            p.setBrush(QColor(30, 30, 34)); p.setPen(QPen(self.EDGE, 2)); p.drawRoundedRect(QRectF(60, 50, 500, 230), 60, 60)
-            self._trigger(p, QRectF(20, 40, 26, 110), "LT"); self._trigger(p, QRectF(574, 40, 26, 110), "RT")
-            self._btn(p, QRectF(110, 18, 90, 26), "LB", False); self._btn(p, QRectF(420, 18, 90, 26), "RB", False)
-            self._stick(p, 170, 130, 42, "LX", "LY", "LS"); self._stick(p, 380, 205, 42, "RX", "RY", "RS")
+            self._trigger(p, QRectF(95, -4, 110, 20), "LT"); self._trigger(p, QRectF(415, -4, 110, 20), "RT")
+            self._btn(p, QRectF(95, 22, 110, 22), "LB", False); self._btn(p, QRectF(415, 22, 110, 22), "RB", False)
+            p.setBrush(QColor(34, 34, 40)); p.setPen(QPen(self.EDGE, 2)); p.drawPath(self._body())
+            # Xbox layout: left stick high, d-pad low; face buttons high, right stick low
+            self._stick(p, 155, 122, 40, "LX", "LY", "LS"); self._stick(p, 385, 190, 40, "RX", "RY", "RS")
             hx = self.reader.norm("HatX") if self.reader else 0; hy = self.reader.norm("HatY") if self.reader else 0
             for dx, dy, lab in ((0, -1, "^"), (0, 1, "v"), (-1, 0, "<"), (1, 0, ">")):
                 on = (dx and round(hx) == dx) or (dy and round(hy) == dy)
-                r = QRectF(240 + dx * 28 - 13, 205 + dy * 28 - 13, 26, 26)
+                r = QRectF(250 + dx * 27 - 13, 192 + dy * 27 - 13, 26, 26)
                 p.setBrush(self.LIT if on else self.DARK); p.setPen(QPen(self.EDGE, 2)); p.drawRoundedRect(r, 4, 4)
                 p.setPen(QColor("black") if on else QColor("white")); p.drawText(r, Qt.AlignCenter, lab)
-            for name, x, y in (("Y", 470, 90), ("X", 435, 125), ("B", 505, 125), ("A", 470, 160)):
+            for name, x, y in (("Y", 455, 88), ("X", 420, 123), ("B", 490, 123), ("A", 455, 158)):
                 self._btn(p, QRectF(x - 16, y - 16, 32, 32), name)
-            for name, x in (("View", 255), ("Xbox", 310), ("Menu", 365)):
-                self._btn(p, QRectF(x - 24, 95, 48, 30), name, False)
-            self._btn(p, QRectF(286, 135, 48, 24), "Share", False)      # Series X|S pads; older pads just never light it
+            self._btn(p, QRectF(310 - 20, 62, 40, 40), "Xbox")                     # round guide button, top centre
+            self._btn(p, QRectF(264 - 22, 112, 44, 24), "View", False); self._btn(p, QRectF(356 - 22, 112, 44, 24), "Menu", False)
+            self._btn(p, QRectF(310 - 22, 146, 44, 22), "Share", False)      # Series X|S pads; older pads just never light it
             if not self.reader:
-                p.setPen(QColor(200, 200, 210)); p.drawText(QRectF(60, 281, 500, 19), Qt.AlignCenter, "No controller open")
+                p.setPen(QColor(200, 200, 210)); p.drawText(QRectF(160, 272, 300, 20), Qt.AlignCenter, "No controller open")
             p.end()
 
     class Win(QMainWindow):
