@@ -347,6 +347,12 @@ def current_version():
 
 def updates_behind():
     """Fetch and count commits on the remote that we do not have yet."""
+    try:
+        _git("rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}")
+    except RuntimeError:
+        # Local-only branch (e.g. a work branch never pushed): nothing to update from.
+        branch = _git("rev-parse", "--abbrev-ref", "HEAD")
+        raise RuntimeError("Updates off: branch '%s' has no remote copy (switch to main to get updates)" % branch) from None
     _git("fetch", "-q")
     return int(_git("rev-list", "--count", "HEAD..@{u}"))
 
