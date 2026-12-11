@@ -89,27 +89,45 @@ class UpdateBar(QWidget):
         super().__init__()
         self.work, self.tail, self.before_restart = work, restart_tail, before_restart
         self.behind = 0; self.updating = False
+        self.local_newer = False      # the folder holds newer code than this running copy (committed locally, pulled in a terminal...)
         row = QHBoxLayout(self); row.setContentsMargins(0, 0, 0, 0)
         self.ver = QLabel("Version ..."); self.ver.setObjectName("dim")
         self.msg = QLabel(""); self.msg.setObjectName("dim")
         self.btn = QPushButton("Check for updates"); self.btn.clicked.connect(self.click)
         row.addWidget(self.ver); row.addWidget(self.msg, 1); row.addWidget(self.btn)
-        try: self.ver.setText("Version " + au.current_version())
-        except Exception: pass  # noqa: BLE001
+        try: self.running = au.current_version()      # what this process loaded; compared with the folder on every check
+        except Exception: self.running = None  # noqa: BLE001
+        if self.running: self.ver.setText("Version " + self.running)
         self.timer = QTimer(self); self.timer.timeout.connect(self.check); self.timer.start(30 * 60 * 1000)
         QTimer.singleShot(3000, self.check)
 
     def check(self):
         if self.updating: return
-        def done(n):
-            self.behind = n
-            self.btn.setText("Update (%d new)" % n if n else "Up to date - check again")
-            self.btn.setStyleSheet("background:#2a8a4a;color:#fff" if n else "")
-            self.msg.setText("")
-        self.work.run(au.updates_behind, done, lambda m: self.msg.setText(m.splitlines()[0]))
+        def work():
+            """(commits on GitHub we don't have, commit in the folder now, note). A missing upstream is a note, not a failure."""
+            head = au.current_version()
+            try: return au.updates_behind(), head, ""
+            except RuntimeError as e: return 0, head, str(e)
+        def done(r):
+            n, head, note = r
+            self.behind = n; self.local_newer = bool(self.running and head and head != self.running)
+            if n:
+                self.btn.setText("Update (%d new)" % n)
+            elif self.local_newer:
+                self.btn.setText("Restart to load " + head)
+                note = note or "A newer version is in the folder - restart to use it"
+                self.ver.setText(f"Version {self.running} (running)")
+            else:
+                self.btn.setText("Up to date - check again")
+            self.btn.setStyleSheet("background:#2a8a4a;color:#fff" if (n or self.local_newer) else "")
+            self.msg.setText(note.splitlines()[0] if note else "")
+        self.work.run(work, done, lambda m: self.msg.setText(m.splitlines()[0]))
 
     def click(self):
         if self.updating: return
+        if not self.behind and self.local_newer:      # nothing to pull: just reload the code that's already in the folder
+            self.updating = True; self.btn.setEnabled(False); self.btn.setText("Restarting...")
+            QTimer.singleShot(300, self.restart); return
         if not self.behind:
             self.btn.setText("Checking..."); self.check(); return
         self.updating = True; self.btn.setEnabled(False); self.btn.setText("Updating...")
